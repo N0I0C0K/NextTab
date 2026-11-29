@@ -82,7 +82,12 @@ export function startPageActivityService() {
     schedule('tab', captured)
   })
   chrome.tabs.onUpdated.addListener((_id, changes, tab) => {
-    if (changes.url !== undefined || changes.title !== undefined || changes.status === 'complete')
+    if (
+      changes.url !== undefined ||
+      changes.title !== undefined ||
+      changes.groupId !== undefined ||
+      changes.status === 'complete'
+    )
       schedule('navigation', captureTab(tab))
   })
   chrome.tabs.onRemoved.addListener(tabId => {

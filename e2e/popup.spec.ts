@@ -1,12 +1,14 @@
 import type { Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import type { ActivitySnapshot } from '../utils/page-activity/model'
 import { expect, test } from './fixtures'
 
 declare global {
   interface Window {
     popupTest: {
       historyCalls: number
+      bookmarkCalls: number
       tabQueries: number
       failHistory: boolean
       closed: boolean
@@ -53,25 +55,32 @@ async function prepare(
     many?: boolean
     related?: number
     noHost?: boolean
+    showRecentPages?: boolean
+    snapshot?: ActivitySnapshot | null
+    extraTabs?: chrome.tabs.Tab[]
+    bookmarks?: chrome.bookmarks.BookmarkTreeNode[]
+    extraHistory?: chrome.history.HistoryItem[]
   } = {},
 ) {
   await page.goto(`chrome-extension://${extensionId}/popup.html`)
   await page.evaluate(
-    key =>
+    ([key, showRecentPages]) =>
       chrome.storage.local.set({
         [key]: Array.from({ length: 35 }, (_, i) => ({
           id: String(i),
           title: `Saved ${i}`,
           url: `https://saved.example/page?q=${i}`,
         })),
-        'settings-storage': { showRecentPages: false },
+        'settings-storage': { showRecentPages },
+        'context-preferences-storage': { dismissedRelations: [] },
       }),
-    savedKey,
+    [savedKey, Boolean(options.showRecentPages)] as const,
   )
   await page.addInitScript(
     ({ current, tabs, history, options }) => {
       const state = {
         historyCalls: 0,
+        bookmarkCalls: 0,
         tabQueries: 0,
         failHistory: options.failHistory ?? false,
         closed: false,
@@ -79,12 +88,26 @@ async function prepare(
         opened: [] as chrome.tabs.CreateProperties[],
         historyResolve: null as null | ((items: chrome.history.HistoryItem[]) => void),
       }
+      const extraTabs = options.extraTabs ?? []
+      const allKnownTabs = [current, ...tabs, ...extraTabs]
       Object.assign(window, { popupTest: state })
       Object.defineProperty(window, 'close', {
         value: () => {
           state.closed = true
         },
       })
+      if (options.snapshot !== undefined) {
+        const originalSend = chrome.runtime.sendMessage.bind(chrome.runtime)
+        Object.defineProperty(chrome.runtime, 'sendMessage', {
+          value: async (message: { type?: string; incognito?: boolean }) => {
+            if (message?.type === 'nexttab:page-activity-snapshot') {
+              if (message.incognito) return { pages: [], events: [], activeViewId: null, now: Date.now(), bytes: 0 }
+              return options.snapshot
+            }
+            return originalSend(message)
+          },
+        })
+      }
       Object.defineProperty(chrome.tabs, 'query', {
         value: async (query: chrome.tabs.QueryInfo) => {
           if (query.active)
@@ -96,7 +119,7 @@ async function prepare(
               },
             ]
           state.tabQueries++
-          if (options.related !== undefined) return tabs.slice(0, options.related)
+          if (options.related !== undefined) return [...tabs.slice(0, options.related), ...extraTabs]
           if (options.many)
             return Array.from({ length: 1000 }, (_, i) => ({
               ...tabs[0],
@@ -106,6 +129,7 @@ async function prepare(
             }))
           return [
             ...tabs.map(tab => ({ ...tab, incognito: Boolean(options.private) })),
+            ...extraTabs,
             { ...tabs[0], id: 9999, incognito: !options.private },
             { ...tabs[0], id: 9998, url: 'https://sub.popup.example/nope' },
           ]
@@ -113,9 +137,9 @@ async function prepare(
       })
       Object.defineProperty(chrome.tabs, 'get', {
         value: async (id: number) => {
-          const tab = id === current.id ? current : tabs.find(tab => tab.id === id)
+          const tab = allKnownTabs.find(tab => tab.id === id)
           if (!tab) throw Error('Missing tab')
-          return { ...tab, incognito: Boolean(options.private) }
+          return { ...tab, incognito: tab.incognito ?? Boolean(options.private) }
         },
       })
       Object.defineProperty(chrome.tabs, 'update', {
@@ -129,6 +153,12 @@ async function prepare(
           state.opened.push(properties)
         },
       })
+      Object.defineProperty(chrome.bookmarks, 'search', {
+        value: async () => {
+          state.bookmarkCalls++
+          return options.bookmarks ?? []
+        },
+      })
       Object.defineProperty(chrome.history, 'search', {
         value: async () => {
           state.historyCalls++
@@ -137,8 +167,12 @@ async function prepare(
             return new Promise<chrome.history.HistoryItem[]>(resolve => {
               state.historyResolve = resolve
             })
-          if (options.related !== undefined) return []
-          return [...history, { id: 'other', url: 'https://other.example/not-related', title: 'Not related' }]
+          if (options.related !== undefined) return options.extraHistory ?? []
+          return [
+            ...history,
+            ...(options.extraHistory ?? []),
+            { id: 'other', url: 'https://other.example/not-related', title: 'Not related' },
+          ]
         },
       })
     },
@@ -323,7 +357,7 @@ test('balanced popup searches every candidate, scrolls and keeps the first scree
   await expect(page.getByTestId('popup-quick-link')).toHaveCount(35)
   await page.getByRole('combobox').press('Escape')
   await expect(page.getByTestId('popup-quick-link')).toHaveCount(8)
-  expect(await page.evaluate(() => window.popupTest.historyCalls)).toBe(1)
+  expect(await page.evaluate(() => window.popupTest.historyCalls)).toBeGreaterThanOrEqual(1)
   expect(await page.evaluate(() => window.popupTest.tabQueries)).toBe(1)
 })
 
@@ -562,6 +596,8 @@ test('private popup never queries normal history and excludes normal tabs', asyn
   await expect(page.getByTestId('popup-page-row')).toHaveCount(4)
   expect(await page.evaluate(() => window.popupTest.historyCalls)).toBe(0)
   await page.getByRole('combobox').fill('history/')
+  await page.waitForTimeout(220)
+  expect(await page.evaluate(() => window.popupTest.historyCalls)).toBe(0)
   await expect(page.getByTestId('popup-page-row')).toHaveCount(0)
   await page.getByRole('combobox').fill('open/0')
   await expect(page.getByTestId('popup-page-row')).toHaveCount(1)
@@ -683,7 +719,7 @@ test('popup keeps typing focus while navigating grids, searching and previewing 
   await search.fill('no such recorded page')
   await expect(selected).toHaveCount(0)
   await expect(search).not.toHaveAttribute('aria-activedescendant')
-  await expect(page.locator('.popup-search-scope')).toContainText('popup.example')
+  await expect(page.locator('.popup-search-scope')).toContainText('标签页、书签、历史和常用网站')
   await search.press('Enter')
   expect(await page.evaluate(() => window.popupTest.closed)).toBe(false)
   await search.press('Escape')
@@ -868,4 +904,239 @@ test.describe('localized popup keyboard layout', () => {
     await page.keyboard.up('Shift')
     await page.keyboard.up('Control')
   })
+})
+
+test('popup surfaces cross-site related context, switches across hosts, and persists 1-click dismissal', async ({
+  page,
+  extensionId,
+}) => {
+  const now = Date.now()
+  const snapshot: ActivitySnapshot = {
+    now,
+    activeViewId: 'v4',
+    bytes: 512,
+    pages: [
+      { id: 1, key: 'https://popup.example/project', url: 'https://popup.example/project', title: 'Current project' },
+      {
+        id: 2,
+        key: 'https://linear.app/issue/42',
+        url: 'https://linear.app/issue/42',
+        title: 'LIN-42: Cross-site issue tracker with a very long title to verify clean truncation',
+      },
+      {
+        id: 3,
+        key: 'https://docs.example/architecture',
+        url: 'https://docs.example/architecture',
+        title: 'Architecture Spec · Closed Companion Reference Document',
+      },
+    ],
+    events: [
+      { id: 1, viewId: 'v1', pageId: 1, type: 'enter', at: now - 40_000, source: 'tab', tabId: 10001, windowId: 1 },
+      { id: 2, viewId: 'v1', pageId: 1, type: 'leave', at: now - 35_000, source: 'tab', tabId: 10001, windowId: 1 },
+      { id: 3, viewId: 'v2', pageId: 2, type: 'enter', at: now - 34_000, source: 'tab', tabId: 10901, windowId: 2 },
+      { id: 4, viewId: 'v2', pageId: 2, type: 'leave', at: now - 20_000, source: 'tab', tabId: 10901, windowId: 2 },
+      { id: 5, viewId: 'v3', pageId: 3, type: 'enter', at: now - 19_000, source: 'tab', tabId: 10902, windowId: 1 },
+      { id: 6, viewId: 'v3', pageId: 3, type: 'leave', at: now - 12_000, source: 'tab', tabId: 10902, windowId: 1 },
+      { id: 7, viewId: 'v4', pageId: 1, type: 'enter', at: now - 11_000, source: 'tab', tabId: 10001, windowId: 1 },
+    ],
+  }
+  const linearTab = {
+    id: 10901,
+    url: 'https://linear.app/issue/42',
+    title: 'LIN-42: Cross-site issue tracker with a very long title to verify clean truncation',
+    windowId: 2,
+    index: 0,
+    incognito: false,
+  } as chrome.tabs.Tab
+
+  await prepare(page, extensionId, {
+    showRecentPages: true,
+    snapshot,
+    extraTabs: [linearTab],
+  })
+
+  const siteSection = page.locator('.popup-site-section')
+  await expect(siteSection).toContainText('相关上下文')
+  await expect(siteSection.locator('[aria-keyshortcuts="Alt+3"]')).toContainText('最近')
+  await expect(siteSection.locator('[aria-keyshortcuts="Alt+2"]')).toContainText('查看全部')
+  await expect(page.getByTestId('popup-page-row')).toHaveCount(4)
+  await expect(page.getByTestId('popup-dismiss-related')).toHaveCount(2)
+  await expect(page.getByTestId('popup-page-row').first()).toContainText('linear.app')
+
+  // Capture representative light/dark/narrow/short layouts for visual inspection
+  const folder = path.resolve('artifacts/requirements/popup-context')
+  await mkdir(folder, { recursive: true })
+  const search = page.getByRole('combobox')
+  for (const [width, height, name, downs] of [
+    [480, 700, 'light-480-700.png', 2],
+    [320, 700, 'narrow-320-700.png', 2],
+    [480, 360, 'short-480-360.png', 2],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await search.press('Home')
+    for (let i = 0; i < downs; i++) await search.press('ArrowDown')
+    await expect(page.locator('[aria-selected="true"]')).toContainText('LIN-42')
+    await expect(search).toBeInViewport()
+    await expect(page.locator('.popup-toolbar')).toBeInViewport()
+    expect(await page.locator('.popup-container').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.locator('.popup-container').screenshot({ path: path.join(folder, name) })
+  }
+  await page.setViewportSize({ width: 480, height: 700 })
+  await page.evaluate(() => chrome.storage.local.set({ 'theme-storage-key': 'dark' }))
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.locator('.popup-container').screenshot({ path: path.join(folder, 'dark-480-700.png') })
+  await page.evaluate(() => chrome.storage.local.set({ 'theme-storage-key': 'light' }))
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+
+  // 1-click dismiss removes selected closed companion without losing search focus and moves selection to adjacent row
+  await search.press('ArrowDown')
+  await expect(page.locator('[aria-selected="true"]')).toContainText('Architecture Spec')
+  const secondDismiss = page.getByTestId('popup-dismiss-related').nth(1)
+  await secondDismiss.click()
+  await expect(search).toBeFocused()
+  await expect(page.getByTestId('popup-dismiss-related')).toHaveCount(1)
+  await expect(page.locator('[aria-selected="true"]')).toContainText('Opened page 0')
+  expect(await page.evaluate(() => window.popupTest.opened)).toEqual([])
+  expect(await page.evaluate(() => window.popupTest.switched)).toEqual([])
+
+  // Persistence across reload
+  await page.reload()
+  await expect(page.locator('.popup-content')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByTestId('popup-dismiss-related')).toHaveCount(1)
+  await expect(siteSection).not.toContainText('Architecture Spec')
+
+  // Switching to the cross-site open tab works and closes the popup
+  await page.getByTestId('popup-page-row').first().click()
+  expect(await page.evaluate(() => window.popupTest.switched)).toEqual([10901])
+  expect(await page.evaluate(() => window.popupTest.closed)).toBe(true)
+})
+
+test('popup Alt+3 recent switches view works on hostless tabs and switches cross-site tabs', async ({
+  page,
+  extensionId,
+}) => {
+  const now = Date.now()
+  const snapshot: ActivitySnapshot = {
+    now,
+    activeViewId: null,
+    bytes: 256,
+    pages: [
+      { id: 1, key: 'https://linear.app/issue/42', url: 'https://linear.app/issue/42', title: 'Linear 42' },
+      { id: 2, key: 'https://docs.example/guide', url: 'https://docs.example/guide', title: 'Closed Docs Guide' },
+    ],
+    events: [
+      { id: 1, viewId: 'v1', pageId: 2, type: 'enter', at: now - 30_000, source: 'tab', tabId: 10909, windowId: 1 },
+      { id: 2, viewId: 'v1', pageId: 2, type: 'leave', at: now - 20_000, source: 'tab', tabId: 10909, windowId: 1 },
+      { id: 3, viewId: 'v2', pageId: 1, type: 'enter', at: now - 10_000, source: 'tab', tabId: 10901, windowId: 2 },
+      { id: 4, viewId: 'v2', pageId: 1, type: 'leave', at: now - 2_000, source: 'tab', tabId: 10901, windowId: 2 },
+    ],
+  }
+  const linearTab = {
+    id: 10901,
+    url: 'https://linear.app/issue/42',
+    title: 'Linear 42',
+    windowId: 2,
+    index: 0,
+    incognito: false,
+  } as chrome.tabs.Tab
+
+  await prepare(page, extensionId, {
+    noHost: true,
+    showRecentPages: true,
+    snapshot,
+    extraTabs: [linearTab],
+  })
+
+  await expect(page.locator('.popup-site-section')).toContainText('最近切换')
+  await expect(page.getByTestId('popup-page-row')).toHaveCount(2)
+  await expect(page.getByTestId('popup-page-row').nth(0)).toContainText('Linear 42')
+  await expect(page.getByTestId('popup-page-row').nth(1)).toContainText('Closed Docs Guide')
+
+  const search = page.getByRole('combobox')
+  await search.press('Alt+3')
+  await expect(page.locator('.popup-container')).toHaveAttribute('data-view', 'recent')
+  await expect(page.locator('.popup-list-heading')).toContainText('最近切换')
+  await expect(search).toBeFocused()
+
+  // Help dialog documents Alt/Option + 3
+  await page.getByRole('button', { name: '快捷键说明', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('查看最近切换')
+  await page.keyboard.press('Escape')
+
+  await search.press('ArrowDown')
+  await expect(page.locator('[aria-selected="true"]')).toContainText('Linear 42')
+  await search.press('Enter')
+  expect(await page.evaluate(() => window.popupTest.switched)).toEqual([10901])
+  expect(await page.evaluate(() => window.popupTest.closed)).toBe(true)
+})
+
+test('popup global search merges tabs, saved links, bookmarks, and history while isolating incognito', async ({
+  page,
+  extensionId,
+}) => {
+  const crossTab = {
+    id: 10901,
+    url: 'https://docs.example/unified-tab',
+    title: 'Unified Search Open Tab',
+    windowId: 2,
+    index: 0,
+    incognito: false,
+  } as chrome.tabs.Tab
+  const bookmarks = [
+    { id: 'bm-folder', title: 'Unified Folder' },
+    { id: 'bm-1', title: 'Unified Search Bookmark', url: 'https://bookmarks.example/unified-guide' },
+  ] as chrome.bookmarks.BookmarkTreeNode[]
+  const extraHistory = [
+    {
+      id: 'h-dup',
+      url: 'https://bookmarks.example/unified-guide',
+      title: 'Unified Guide Duplicate History',
+      lastVisitTime: Date.now() - 10_000,
+    },
+    {
+      id: 'h-unique',
+      url: 'https://archive.example/unified-post',
+      title: 'Unified Search Global History',
+      lastVisitTime: Date.now() - 20_000,
+    },
+  ]
+
+  await prepare(page, extensionId, {
+    extraTabs: [crossTab],
+    bookmarks,
+    extraHistory,
+  })
+
+  const search = page.getByRole('combobox')
+  await search.fill('Unified')
+
+  // Immediate synchronous open tab match appears before debounce settles
+  await expect(page.getByTestId('popup-page-row').first()).toContainText('Unified Search Open Tab')
+
+  // Debounced bookmarks & cross-site history appear and deduplicate exact bookmark URL over history
+  await expect(page.getByTestId('popup-page-row')).toHaveCount(3)
+  await expect(page.getByTestId('popup-page-row').nth(0)).toContainText('docs.example')
+  await expect(page.getByTestId('popup-page-row').nth(1)).toContainText('Unified Search Bookmark')
+  await expect(page.getByTestId('popup-page-row').nth(1)).toContainText('书签')
+  await expect(page.getByTestId('popup-page-row').nth(2)).toContainText('Unified Search Global History')
+  await expect(page.getByTestId('popup-page-row').nth(2)).toContainText('archive.example')
+
+  const folder = path.resolve('artifacts/requirements/popup-context')
+  await mkdir(folder, { recursive: true })
+  await page.setViewportSize({ width: 480, height: 700 })
+  await page.locator('.popup-container').screenshot({ path: path.join(folder, 'search-480-700.png') })
+
+  // Incognito global search includes incognito tabs & bookmarks, NEVER queries normal history
+  await prepare(page, extensionId, {
+    private: true,
+    extraTabs: [{ ...crossTab, incognito: true }],
+    bookmarks,
+    extraHistory,
+  })
+  await page.getByRole('combobox').fill('Unified')
+  await page.waitForTimeout(220)
+  expect(await page.evaluate(() => window.popupTest.historyCalls)).toBe(0)
+  await expect(page.getByTestId('popup-page-row')).toHaveCount(2)
+  await expect(page.getByTestId('popup-page-row').nth(0)).toContainText('Unified Search Open Tab')
+  await expect(page.getByTestId('popup-page-row').nth(1)).toContainText('Unified Search Bookmark')
 })

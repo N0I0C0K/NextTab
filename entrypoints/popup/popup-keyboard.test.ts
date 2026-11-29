@@ -29,5 +29,14 @@ describe('popup keyboard navigation', () => {
     expect(popupAction(page, { ...plainModifiers, shiftKey: true })).toBe('popupOpenWindow')
     expect(popupAction(page, { ...plainModifiers, ctrlKey: true, shiftKey: true })).toBe('popupOpenAdjacent')
     expect(popupAction({ ...page, id: 'history:a', tabId: undefined }, plainModifiers)).toBe('popupReopen')
+    expect(popupAction({ ...page, id: 'related:a', tabId: undefined, source: 'related' }, plainModifiers)).toBe(
+      'popupReopen',
+    )
+    expect(popupAction({ ...page, id: 'recent:a', tabId: undefined, source: 'recent' }, plainModifiers)).toBe(
+      'popupReopen',
+    )
+    expect(popupAction({ ...page, id: 'bookmark:1', tabId: undefined, source: 'bookmark' }, plainModifiers)).toBe(
+      'popupOpen',
+    )
   })
 })

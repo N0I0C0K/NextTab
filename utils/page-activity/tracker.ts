@@ -1,4 +1,5 @@
 import {
+  extractTabContextMeta,
   isReturnablePage,
   normalizePageUrl,
   type ActivityReason,
@@ -48,6 +49,7 @@ export class ForegroundActivityTracker {
         key: normalizePageUrl(tab.url)!,
         url: tab.url,
         title: tab.title ?? '',
+        ...extractTabContextMeta(tab),
       }
     }
     const previous = this.current
@@ -60,9 +62,16 @@ export class ForegroundActivityTracker {
       previous.windowId === next.windowId &&
       previous.key === next.key
     ) {
-      if (previous.url !== next.url || previous.title !== next.title) {
-        await this.store.updatePage(next, at, previous.viewId)
-        this.current = { ...previous, ...next }
+      const pageChanged = previous.url !== next.url || previous.title !== next.title
+      const metaChanged = previous.groupId !== next.groupId || previous.openerTabId !== next.openerTabId
+      if (pageChanged) await this.store.updatePage(next, at, previous.viewId)
+      if (pageChanged || metaChanged) {
+        this.current = {
+          viewId: previous.viewId,
+          pageId: previous.pageId,
+          enteredAt: previous.enteredAt,
+          ...next,
+        }
         await this.save({ current: this.current })
       }
       return

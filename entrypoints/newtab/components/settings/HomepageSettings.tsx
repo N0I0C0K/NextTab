@@ -1,7 +1,7 @@
 import { useStorage } from '@/utils'
 import { settingStorage, updateSettings, returnPagePreferencesStorage } from '@/utils/storage'
 import { Stack, Text, Switch, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shared'
-import { Bookmark, NotebookTabs, Folder, History } from 'lucide-react'
+import { Bookmark, Folder, History, NotebookTabs, Sparkles } from 'lucide-react'
 import { Button } from '@/components/shared'
 import type { FC } from 'react'
 import { useEffect, useState } from 'react'
@@ -62,6 +62,20 @@ export const HomepageSettings: FC = () => {
             aria-label={t('showReturnPages')}
             checked={settings.showRecentPages ?? true}
             onCheckedChange={value => updateSettings({ showRecentPages: value })}
+          />
+        }
+      />
+      <SettingItem
+        IconClass={Sparkles}
+        title={t('showTabGroupSuggestions')}
+        description={t('showTabGroupSuggestionsDescription')}
+        control={
+          <Switch
+            data-testid="show-tab-group-suggestions"
+            aria-label={t('showTabGroupSuggestions')}
+            disabled={settings.showRecentPages === false}
+            checked={(settings.showRecentPages ?? true) && (settings.showTabGroupSuggestions ?? true)}
+            onCheckedChange={value => updateSettings({ showTabGroupSuggestions: value })}
           />
         }
       />

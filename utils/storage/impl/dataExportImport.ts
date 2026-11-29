@@ -29,6 +29,7 @@ const settingsSchema = z.object({
   showBookmarksInQuickUrlMenu: z.boolean().optional(),
   showOpenTabsInQuickUrlMenu: z.boolean().optional(),
   showRecentPages: z.boolean().optional(),
+  showTabGroupSuggestions: z.boolean().optional(),
   quickUrlSortMode: z.union([z.literal('manual'), z.literal('alphabetical')]).optional(),
   bookmarkFolderId: z.string().nullable().optional(),
   wallpaperUrl: z.string().nullable().optional(),

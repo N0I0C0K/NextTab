@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { queryProfileTabs } from '../services/return-pages'
 
 export function useProfileTabsState(enabled = true) {
@@ -6,33 +6,52 @@ export function useProfileTabsState(enabled = true) {
   const [error, setError] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [reload, setReload] = useState(0)
+  const enabledRef = useRef(enabled)
+  enabledRef.current = enabled
+  const revisionRef = useRef(0)
+
+  const refresh = useCallback(async () => {
+    if (!enabledRef.current) return
+    const request = ++revisionRef.current
+    try {
+      const items = await queryProfileTabs()
+      if (enabledRef.current && request === revisionRef.current) {
+        setTabs(items)
+        setLoaded(true)
+        setError(false)
+      }
+    } catch {
+      if (enabledRef.current && request === revisionRef.current) setError(true)
+    }
+  }, [])
+
   useEffect(() => {
     if (!enabled) {
+      revisionRef.current += 1
       setLoaded(false)
       setTabs(previous => (previous.length ? [] : previous))
       return
     }
     let cancelled = false
-    let revision = 0
     let timer: ReturnType<typeof setTimeout>
-    const refresh = async () => {
-      const request = ++revision
+    const runRefresh = async () => {
+      const request = ++revisionRef.current
       try {
         const items = await queryProfileTabs()
-        if (!cancelled && request === revision) {
+        if (!cancelled && request === revisionRef.current) {
           setTabs(items)
           setLoaded(true)
           setError(false)
         }
       } catch {
-        if (!cancelled && request === revision) setError(true)
+        if (!cancelled && request === revisionRef.current) setError(true)
       }
     }
     const schedule = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => void refresh(), 100)
+      timer = setTimeout(() => void runRefresh(), 100)
     }
-    void refresh()
+    void runRefresh()
     chrome.tabs.onCreated.addListener(schedule)
     chrome.tabs.onRemoved.addListener(schedule)
     chrome.tabs.onUpdated.addListener(schedule)
@@ -52,7 +71,7 @@ export function useProfileTabsState(enabled = true) {
       chrome.tabs.onReplaced.removeListener(schedule)
     }
   }, [enabled, reload])
-  return { tabs, error, loading: enabled && !loaded, retry: () => setReload(value => value + 1) }
+  return { tabs, error, loading: enabled && !loaded, refresh, retry: () => setReload(value => value + 1) }
 }
 
 export function useOpenTabs(enabled = true) {

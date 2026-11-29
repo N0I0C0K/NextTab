@@ -7,7 +7,14 @@ export function popupAction(page: PopupPage, modifiers: PopupModifiers) {
   const control = modifiers.ctrlKey || modifiers.metaKey
   if (modifiers.shiftKey) return control ? 'popupOpenAdjacent' : 'popupOpenWindow'
   if (control) return 'popupOpenTab'
-  return page.tabId !== undefined ? 'popupSwitch' : page.id.startsWith('history:') ? 'popupReopen' : 'popupOpen'
+  return page.tabId !== undefined
+    ? 'popupSwitch'
+    : page.source === 'history' ||
+        page.source === 'related' ||
+        page.source === 'recent' ||
+        page.id.startsWith('history:')
+      ? 'popupReopen'
+      : 'popupOpen'
 }
 
 export function nextPopupIndex(

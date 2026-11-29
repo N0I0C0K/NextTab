@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { vi } from 'vitest'
-import { ACTIVITY_RETENTION_MS, ACTIVITY_WINDOW_MS, DAY_MS, type ActivitySnapshot, type ActiveView } from './model'
+import {
+  ACTIVITY_RETENTION_MS,
+  ACTIVITY_WINDOW_MS,
+  DAY_MS,
+  extractTabContextMeta,
+  normalizePageUrl,
+  type ActivitySnapshot,
+  type ActiveView,
+} from './model'
 import { ActivityLogStore } from './store'
 import { ForegroundActivityTracker } from './tracker'
 import { scoreActivity, type ActivityScoreDiagnostic } from './scoring'
@@ -464,5 +472,94 @@ describe('seven-day recommendation scores', () => {
     ])
     snapshot.events.push(...snapshot.events.map(event => ({ ...event, id: event.id + 100 })))
     expect(scoreActivity(snapshot)[0].usage).toMatchObject({ totalSeconds: 110, views: 2, tabSwitches: 3 })
+  })
+})
+
+describe('canonical URL normalization and tab context metadata', () => {
+  it('normalizes Dropbox scl, GitLab MR/Issue, GitHub PR sub-tabs, and SPA hash routes', () => {
+    expect(normalizePageUrl('https://www.dropbox.com/scl/fi/abc123/.paper?dl=0')).toBe(
+      'https://www.dropbox.com/scl/fi/abc123',
+    )
+    expect(normalizePageUrl('https://www.dropbox.com/scl/fi/abc123/Draft-20261106.paper')).toBe(
+      'https://www.dropbox.com/scl/fi/abc123',
+    )
+    expect(normalizePageUrl('https://gitlab.example/team/repo/-/merge_requests/42/diffs#note_1')).toBe(
+      'https://gitlab.example/team/repo/-/merge_requests/42',
+    )
+    expect(normalizePageUrl('https://gitlab.example/team/repo/-/merge_requests/42/pipelines/99')).toBe(
+      'https://gitlab.example/team/repo/-/merge_requests/42',
+    )
+    expect(normalizePageUrl('https://gitlab.example/team/repo/-/issues/15/designs')).toBe(
+      'https://gitlab.example/team/repo/-/issues/15',
+    )
+    expect(normalizePageUrl('https://github.com/org/repo/pull/128/files?w=1')).toBe(
+      'https://github.com/org/repo/pull/128',
+    )
+    expect(normalizePageUrl('https://github.com/org/repo/pull/128/checks/12345')).toBe(
+      'https://github.com/org/repo/pull/128',
+    )
+    expect(normalizePageUrl('https://app.example/portal/#/procure/123/?tab=items')).toBe(
+      'https://app.example/portal/#/procure/123',
+    )
+    expect(normalizePageUrl('https://app.example/#!/orders/99/?filter=open')).toBe('https://app.example/#!/orders/99')
+    expect(normalizePageUrl('https://app.example/#/')).toBe('https://app.example/#/')
+    expect(normalizePageUrl('https://app.example/#!/')).toBe('https://app.example/#!/')
+
+    // Ordinary anchors and queries stay stripped, and outputs always parse via new URL()
+    expect(normalizePageUrl('https://site.example/page?id=1&utm_source=test#section')).toBe('https://site.example/page')
+    expect(normalizePageUrl('https://site.example/page#L10')).toBe('https://site.example/page')
+    expect(normalizePageUrl('https://user:pass@site.example/page')).toBeNull()
+    expect(normalizePageUrl('chrome://settings')).toBeNull()
+    for (const candidate of [
+      'https://www.dropbox.com/scl/fi/abc123/Draft.paper',
+      'https://gitlab.example/team/repo/-/merge_requests/42/commits',
+      'https://github.com/org/repo/pull/128/files',
+      'https://app.example/#/procure/123/?q=1',
+    ]) {
+      const normalized = normalizePageUrl(candidate)
+      expect(normalized).not.toBeNull()
+      expect(() => new URL(normalized!)).not.toThrow()
+    }
+  })
+
+  it('extracts and persists tabId, windowId, openerTabId, and groupId without undefined keys', async () => {
+    expect(extractTabContextMeta(tab('a', 1))).toEqual({})
+    expect(extractTabContextMeta({ ...tab('a', 2), openerTabId: 1, groupId: 7 })).toEqual({
+      openerTabId: 1,
+      groupId: 7,
+    })
+
+    const log = store()
+    let state: { current: ActiveView | null } = { current: null }
+    const tracker = new ForegroundActivityTracker(log, async value => {
+      state = value
+    })
+    await tracker.enter({ ...tab('a', 10), windowId: 3, openerTabId: 5, groupId: 12 }, now - 60_000, 'tab')
+    const viewId = tracker.activeViewId
+    expect(state.current).toMatchObject({ tabId: 10, windowId: 3, openerTabId: 5, groupId: 12 })
+
+    // Updating groupId on the same active tab refreshes current without emitting spurious events
+    await tracker.enter({ ...tab('a', 10), windowId: 3, groupId: -1 }, now - 50_000, 'navigation')
+    expect(tracker.activeViewId).toBe(viewId)
+    expect(state.current?.groupId).toBeUndefined()
+    expect(state.current?.openerTabId).toBeUndefined()
+
+    await tracker.enter(null, now - 10_000, 'window')
+    const snapshot = await log.snapshot(now, null)
+    expect(snapshot.events).toHaveLength(2)
+    expect(snapshot.events[0]).toMatchObject({
+      type: 'enter',
+      tabId: 10,
+      windowId: 3,
+      openerTabId: 5,
+      groupId: 12,
+    })
+    expect(snapshot.events[1]).toMatchObject({
+      type: 'leave',
+      tabId: 10,
+      windowId: 3,
+    })
+    expect('openerTabId' in snapshot.events[1]).toBe(false)
+    expect('groupId' in snapshot.events[1]).toBe(false)
   })
 })

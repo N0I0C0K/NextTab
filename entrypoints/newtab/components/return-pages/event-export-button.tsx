@@ -39,7 +39,14 @@ export function EventExportButton() {
         openTabs:
           openTabs
             ?.filter(tab => normalizePageUrl(tab.url ?? tab.pendingUrl ?? ''))
-            .map(tab => ({ url: tab.url ?? tab.pendingUrl, title: tab.title })) ?? null,
+            .map(tab => ({
+              id: tab.id ?? null,
+              windowId: tab.windowId,
+              openerTabId: tab.openerTabId ?? null,
+              groupId: typeof tab.groupId === 'number' ? tab.groupId : -1,
+              url: tab.url ?? tab.pendingUrl,
+              title: tab.title,
+            })) ?? null,
         snapshot,
       }
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))

@@ -22,6 +22,7 @@ export type SettingProps = {
   showBookmarksInQuickUrlMenu: boolean
   showOpenTabsInQuickUrlMenu: boolean
   showRecentPages: boolean
+  showTabGroupSuggestions: boolean
   quickUrlSortMode: QuickUrlSortMode
   bookmarkFolderId: string | null
   wallpaperUrl: string | null
@@ -38,6 +39,7 @@ export const defaultSetting: SettingProps = {
   showBookmarksInQuickUrlMenu: true,
   showOpenTabsInQuickUrlMenu: true,
   showRecentPages: true,
+  showTabGroupSuggestions: true,
   quickUrlSortMode: 'manual',
   bookmarkFolderId: null,
   wallpaperUrl: null,
