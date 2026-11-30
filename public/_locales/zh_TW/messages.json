@@ -1380,13 +1380,34 @@
     "message": "目前沒有此網站的$1"
   },
   "popupSearchPlaceholder": {
-    "message": "搜尋常用網站或目前網站頁面…"
+    "message": "搜尋分頁、書籤、歷史或常用網站…"
   },
   "popupCurrentSite": {
     "message": "目前網站"
   },
   "popupCurrentHost": {
     "message": "目前網站 · $1"
+  },
+  "popupRelatedContext": {
+    "message": "相關上下文"
+  },
+  "popupRecentSwitches": {
+    "message": "最近切換"
+  },
+  "popupRecentShort": {
+    "message": "最近"
+  },
+  "popupDismissRelated": {
+    "message": "從相關上下文中移除"
+  },
+  "popupSourceBookmark": {
+    "message": "書籤"
+  },
+  "popupSourceSaved": {
+    "message": "常用網站"
+  },
+  "popupNoRecentSwitches": {
+    "message": "尚無最近切換記錄"
   },
   "popupNoSitePages": {
     "message": "暫無同網站的其他分頁或最近造訪頁面"
@@ -1454,6 +1475,9 @@
   "popupHelpAllSite": {
     "message": "查看目前網站全部頁面"
   },
+  "popupHelpRecentSwitches": {
+    "message": "查看最近切換"
+  },
   "popupHelpSelect": {
     "message": "選擇搜尋結果"
   },
@@ -1476,10 +1500,10 @@
     "message": "未指派 · 請在瀏覽器中設定"
   },
   "popupSearchScopeHost": {
-    "message": "已儲存連結及 $1 分頁／近期記錄"
+    "message": "搜尋分頁、書籤、歷史和常用網站"
   },
   "popupSearchScopeSaved": {
-    "message": "搜尋已儲存連結"
+    "message": "搜尋無痕分頁、書籤和常用網站"
   },
   "popupStartSelection": {
     "message": "↓ 開始選擇"
@@ -1513,5 +1537,143 @@
   },
   "commandTabLocation": {
     "message": "視窗 $1 · 分頁 $2"
+  },
+  "tabGroupBadgeTooltip": {
+    "message": "NextTab · $1 個分頁群組建議"
+  },
+  "showTabGroupSuggestions": {
+    "message": "智慧分頁群組建議"
+  },
+  "showTabGroupSuggestionsDescription": {
+    "message": "根據本地前景活動，在新分頁、Popup 與工具列柔和圓點中提示可整理的未分頁群組標籤"
+  },
+  "tabGroupBannerSummaryOne": {
+    "message": "發現 1 組可整理分頁（共 $1 個未分組頁面）"
+  },
+  "tabGroupBannerSummary": {
+    "message": "發現 $1 組可整理分頁（共 $2 個未分組頁面）"
+  },
+  "tabGroupBannerReview": {
+    "message": "查看整理"
+  },
+  "tabGroupBannerDismiss": {
+    "message": "暫時忽略建議"
+  },
+  "tabGroupDialogTitle": {
+    "message": "智慧歸組建議"
+  },
+  "tabGroupDialogSubtitle": {
+    "message": "共偵測到 $1 組關聯頁面，確認後寫入瀏覽器原生分頁群組"
+  },
+  "tabGroupDialogEmpty": {
+    "message": "目前沒有待處理的歸組建議"
+  },
+  "tabGroupDialogFooterHint": {
+    "message": "在群組名稱輸入框按 Enter 直接建立 · Esc 關閉"
+  },
+  "tabGroupRemainingCount": {
+    "message": "剩餘 $1 組"
+  },
+  "tabGroupDismissAll": {
+    "message": "全部忽略"
+  },
+  "tabGroupNewBadge": {
+    "message": "新建分頁群組"
+  },
+  "tabGroupJoinBadge": {
+    "message": "加入現有分頁群組"
+  },
+  "tabGroupNamePlaceholder": {
+    "message": "輸入分頁群組名稱…"
+  },
+  "tabGroupNameAriaLabel": {
+    "message": "群組名稱"
+  },
+  "tabGroupColorGroupLabel": {
+    "message": "選擇分頁群組顏色"
+  },
+  "tabGroupColorBlue": {
+    "message": "藍色"
+  },
+  "tabGroupColorPurple": {
+    "message": "紫色"
+  },
+  "tabGroupColorGreen": {
+    "message": "綠色"
+  },
+  "tabGroupColorCyan": {
+    "message": "青色"
+  },
+  "tabGroupColorYellow": {
+    "message": "黃色"
+  },
+  "tabGroupColorPink": {
+    "message": "粉紅色"
+  },
+  "tabGroupColorRed": {
+    "message": "紅色"
+  },
+  "tabGroupColorGrey": {
+    "message": "灰色"
+  },
+  "tabGroupUntitled": {
+    "message": "未命名群組"
+  },
+  "tabGroupExistingCount": {
+    "message": "已有 $1 個分頁"
+  },
+  "tabGroupSelectedCount": {
+    "message": "已選取 $1 / $2 個分頁"
+  },
+  "tabGroupMinCreateHint": {
+    "message": "新建群組至少勾選 2 個分頁"
+  },
+  "tabGroupMinJoinHint": {
+    "message": "加入群組至少勾選 1 個分頁"
+  },
+  "tabGroupDismissGroup": {
+    "message": "忽略此組"
+  },
+  "tabGroupDismissItem": {
+    "message": "忽略此項"
+  },
+  "tabGroupDismissShort": {
+    "message": "忽略"
+  },
+  "tabGroupCreateAction": {
+    "message": "建立群組 ($1)"
+  },
+  "tabGroupJoinAction": {
+    "message": "加入群組 ($1)"
+  },
+  "tabGroupCreatedToast": {
+    "message": "已建立分頁群組「$1」（$2 個分頁）"
+  },
+  "tabGroupJoinedToast": {
+    "message": "已加入「$1」（+$2 個分頁）"
+  },
+  "tabGroupApplyFailed": {
+    "message": "無法更新分頁群組，請重試。"
+  },
+  "tabGroupUndoFailed": {
+    "message": "無法復原分頁群組操作。"
+  },
+  "tabGroupUndoneToast": {
+    "message": "已復原分頁群組操作"
+  },
+  "popupGroupBannerTextOne": {
+    "message": "1 組可整理分頁（$1 個頁面）"
+  },
+  "popupGroupBannerText": {
+    "message": "$1 組可整理分頁（$2 個頁面）"
+  },
+  "popupGroupBannerAction": {
+    "message": "查看建議"
+  },
+  "popupGroupKeyboardHint": {
+    "message": "Enter 套用群組 · Esc 返回"
+  },
+  "popupHelpGroupSuggestions": {
+    "message": "查看智慧歸組建議"
   }
 }

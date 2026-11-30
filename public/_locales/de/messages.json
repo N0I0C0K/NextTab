@@ -1380,13 +1380,34 @@
     "message": "Keine Einträge für „$1“ von dieser Website."
   },
   "popupSearchPlaceholder": {
-    "message": "Links oder Seiten dieser Website suchen…"
+    "message": "Tabs, Lesezeichen, Verlauf oder Links suchen…"
   },
   "popupCurrentSite": {
     "message": "Aktuelle Website"
   },
   "popupCurrentHost": {
     "message": "Aktuelle Website · $1"
+  },
+  "popupRelatedContext": {
+    "message": "Verknüpfter Kontext"
+  },
+  "popupRecentSwitches": {
+    "message": "Letzte Wechsel"
+  },
+  "popupRecentShort": {
+    "message": "Zuletzt"
+  },
+  "popupDismissRelated": {
+    "message": "Aus Kontext entfernen"
+  },
+  "popupSourceBookmark": {
+    "message": "Lesezeichen"
+  },
+  "popupSourceSaved": {
+    "message": "Gespeichert"
+  },
+  "popupNoRecentSwitches": {
+    "message": "Noch keine Seitenwechsel erfasst."
   },
   "popupNoSitePages": {
     "message": "Keine weiteren offenen oder zuletzt besuchten Seiten dieser Website."
@@ -1454,6 +1475,9 @@
   "popupHelpAllSite": {
     "message": "Alle Seiten dieser Website"
   },
+  "popupHelpRecentSwitches": {
+    "message": "Letzte Wechsel anzeigen"
+  },
   "popupHelpSelect": {
     "message": "Suchergebnis auswählen"
   },
@@ -1476,10 +1500,10 @@
     "message": "Nicht zugewiesen · im Browser einstellen"
   },
   "popupSearchScopeHost": {
-    "message": "Gespeicherte Links und Tabs / neuer Verlauf von $1"
+    "message": "Offene Tabs, Lesezeichen, Verlauf und Links durchsuchen"
   },
   "popupSearchScopeSaved": {
-    "message": "Gespeicherte Links durchsuchen"
+    "message": "Private Tabs, Lesezeichen und Links durchsuchen"
   },
   "popupStartSelection": {
     "message": "↓ Seite auswählen"
@@ -1513,5 +1537,143 @@
   },
   "commandTabLocation": {
     "message": "Fenster $1 · Tab $2"
+  },
+  "tabGroupBadgeTooltip": {
+    "message": "NextTab · $1 Tabgruppen-Vorschläge"
+  },
+  "showTabGroupSuggestions": {
+    "message": "Intelligente Tabgruppen-Vorschläge"
+  },
+  "showTabGroupSuggestionsDescription": {
+    "message": "Schlägt basierend auf lokaler Aktivität im Vordergrund zusammengehörige ungruppierte Tabs auf der Startseite, im Popup und über einen dezenten Punkt in der Symbolleiste vor"
+  },
+  "tabGroupBannerSummaryOne": {
+    "message": "1 Tabgruppen-Vorschlag ($1 ungruppierte Tabs)"
+  },
+  "tabGroupBannerSummary": {
+    "message": "$1 Tabgruppen-Vorschläge ($2 ungruppierte Tabs)"
+  },
+  "tabGroupBannerReview": {
+    "message": "Prüfen"
+  },
+  "tabGroupBannerDismiss": {
+    "message": "Vorschläge ausblenden"
+  },
+  "tabGroupDialogTitle": {
+    "message": "Intelligente Tabgruppen-Vorschläge"
+  },
+  "tabGroupDialogSubtitle": {
+    "message": "$1 Tabgruppen-Vorschläge aus zusammengehörigen offenen Tabs erkannt. Zum Übernehmen bestätigen."
+  },
+  "tabGroupDialogEmpty": {
+    "message": "Keine offenen Tabgruppen-Vorschläge."
+  },
+  "tabGroupDialogFooterHint": {
+    "message": "Enter im Gruppennamen übernimmt · Esc schließt"
+  },
+  "tabGroupRemainingCount": {
+    "message": "$1 offen"
+  },
+  "tabGroupDismissAll": {
+    "message": "Alle ignorieren"
+  },
+  "tabGroupNewBadge": {
+    "message": "Neue Tabgruppe"
+  },
+  "tabGroupJoinBadge": {
+    "message": "Zu vorhandener Gruppe"
+  },
+  "tabGroupNamePlaceholder": {
+    "message": "Gruppennamen eingeben…"
+  },
+  "tabGroupNameAriaLabel": {
+    "message": "Tabgruppen-Name"
+  },
+  "tabGroupColorGroupLabel": {
+    "message": "Tabgruppen-Farbe wählen"
+  },
+  "tabGroupColorBlue": {
+    "message": "Blau"
+  },
+  "tabGroupColorPurple": {
+    "message": "Lila"
+  },
+  "tabGroupColorGreen": {
+    "message": "Grün"
+  },
+  "tabGroupColorCyan": {
+    "message": "Cyan"
+  },
+  "tabGroupColorYellow": {
+    "message": "Gelb"
+  },
+  "tabGroupColorPink": {
+    "message": "Pink"
+  },
+  "tabGroupColorRed": {
+    "message": "Rot"
+  },
+  "tabGroupColorGrey": {
+    "message": "Grau"
+  },
+  "tabGroupUntitled": {
+    "message": "Unbenannte Gruppe"
+  },
+  "tabGroupExistingCount": {
+    "message": "$1 Tabs"
+  },
+  "tabGroupSelectedCount": {
+    "message": "$1 von $2 Tabs ausgewählt"
+  },
+  "tabGroupMinCreateHint": {
+    "message": "Mindestens 2 Tabs für eine neue Gruppe wählen"
+  },
+  "tabGroupMinJoinHint": {
+    "message": "Mindestens 1 Tab zum Hinzufügen wählen"
+  },
+  "tabGroupDismissGroup": {
+    "message": "Gruppe ignorieren"
+  },
+  "tabGroupDismissItem": {
+    "message": "Eintrag ignorieren"
+  },
+  "tabGroupDismissShort": {
+    "message": "Ignorieren"
+  },
+  "tabGroupCreateAction": {
+    "message": "Gruppe erstellen ($1)"
+  },
+  "tabGroupJoinAction": {
+    "message": "Hinzufügen ($1)"
+  },
+  "tabGroupCreatedToast": {
+    "message": "Gruppe „$1“ erstellt ($2 Tabs)"
+  },
+  "tabGroupJoinedToast": {
+    "message": "$2 Tabs zu „$1“ hinzugefügt"
+  },
+  "tabGroupApplyFailed": {
+    "message": "Tabgruppe konnte nicht aktualisiert werden. Bitte erneut versuchen."
+  },
+  "tabGroupUndoFailed": {
+    "message": "Tabgruppierung konnte nicht rückgängig gemacht werden."
+  },
+  "tabGroupUndoneToast": {
+    "message": "Tabgruppierung rückgängig gemacht"
+  },
+  "popupGroupBannerTextOne": {
+    "message": "1 Gruppenvorschlag ($1 Tabs)"
+  },
+  "popupGroupBannerText": {
+    "message": "$1 Gruppenvorschläge ($2 Tabs)"
+  },
+  "popupGroupBannerAction": {
+    "message": "Ansehen"
+  },
+  "popupGroupKeyboardHint": {
+    "message": "Enter Übernehmen · Esc Zurück"
+  },
+  "popupHelpGroupSuggestions": {
+    "message": "Tabgruppen-Vorschläge anzeigen"
   }
 }

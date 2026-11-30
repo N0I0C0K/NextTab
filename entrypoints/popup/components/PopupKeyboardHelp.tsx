@@ -31,6 +31,8 @@ export function PopupKeyboardHelp({ onClose }: { onClose: () => void }) {
     ['popupHelpOpen', shortcut ? [mac ? shortcut.replace(/Alt/g, 'Option') : shortcut] : []],
     ['popupHelpAllSaved', [mac ? 'Option' : 'Alt', '1']],
     ['popupHelpAllSite', [mac ? 'Option' : 'Alt', '2']],
+    ['popupHelpRecentSwitches', [mac ? 'Option' : 'Alt', '3']],
+    ['popupHelpGroupSuggestions', [mac ? 'Option' : 'Alt', '4']],
     ['popupHelpSelect', ['↑', '↓']],
     ['popupHelpGrid', ['←', '↑', '↓', '→']],
     ['popupHelpPage', ['PageUp', 'PageDown']],

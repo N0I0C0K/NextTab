@@ -1,5 +1,6 @@
 import { startMqttService } from './mqtt'
 import { startPageActivityService } from './page-activity'
+import { startTabGroupBadgeService } from './tab-group-badge'
 
 export default defineBackground({
   type: 'module',
@@ -12,6 +13,7 @@ export default defineBackground({
     })
 
     startPageActivityService()
+    startTabGroupBadgeService()
     startMqttService()
   },
 })

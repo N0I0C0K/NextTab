@@ -54,6 +54,7 @@ export default defineConfig({
     permissions: [
       'storage',
       'tabs',
+      'tabGroups',
       'notifications',
       'search',
       'history',

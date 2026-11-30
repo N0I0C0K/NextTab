@@ -208,6 +208,8 @@ export class ActivityLogStore {
             at,
             source,
             reason: reasonFor('leave'),
+            ...(typeof current.tabId === 'number' ? { tabId: current.tabId } : {}),
+            ...(typeof current.windowId === 'number' ? { windowId: current.windowId } : {}),
           })
         }
       }
@@ -222,6 +224,10 @@ export class ActivityLogStore {
           at,
           source,
           reason: reasonFor('enter'),
+          ...(typeof next.tabId === 'number' ? { tabId: next.tabId } : {}),
+          ...(typeof next.windowId === 'number' ? { windowId: next.windowId } : {}),
+          ...(typeof next.openerTabId === 'number' ? { openerTabId: next.openerTabId } : {}),
+          ...(typeof next.groupId === 'number' && next.groupId >= 0 ? { groupId: next.groupId } : {}),
         })
         active = { ...next, pageId: page.id, viewId, enteredAt: at }
       }
@@ -257,7 +263,7 @@ export class ActivityLogStore {
     await done
     return {
       pages: pages.map(({ id, key, url, title }) => ({ id, key, url, title })),
-      events: events.map(({ id, viewId, pageId, type, at, source, reason }) => ({
+      events: events.map(({ id, viewId, pageId, type, at, source, reason, tabId, windowId, openerTabId, groupId }) => ({
         id,
         viewId,
         pageId,
@@ -265,6 +271,10 @@ export class ActivityLogStore {
         at,
         source,
         ...(reason ? { reason } : {}),
+        ...(typeof tabId === 'number' ? { tabId } : {}),
+        ...(typeof windowId === 'number' ? { windowId } : {}),
+        ...(typeof openerTabId === 'number' ? { openerTabId } : {}),
+        ...(typeof groupId === 'number' && groupId >= 0 ? { groupId } : {}),
       })),
       activeViewId,
       now,

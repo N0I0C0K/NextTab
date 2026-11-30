@@ -12,6 +12,10 @@
 
 - 常用网站菜单仅在收藏或标签页超过预览数量时显示“查看全部”；站点标签页的关闭按钮位于“更多”左侧，仅行末按钮保留外侧圆角，悬停或键盘聚焦时显示，触屏保持可见。按钮隐藏时保留位置，避免移出鼠标或操作菜单时列表跳动。
 
+- Popup 升级为上下文切换器与全局搜索：基于当前标签与前台活动识别跨站点“相关上下文”并支持一键移除，支持 Alt/Option + 3 查看与切换“最近切换（MRU）”，搜索框即时检索全部已打开标签与常用网站并防抖补充书签和历史（严格保留普通／无痕数据隔离）。
+
+- 新增智能标签页归组建议（L3）：基于当前窗口未分组标签与本地前台活动，识别可新建或归入已有原生标签组的页面组合；工具栏图标提供柔和圆点提醒，新标签页与 Popup 均在无建议时保持零占位静默，并在有建议时支持编辑组名、选色、勾选标签、按指纹忽略以及操作后一键撤销。
+
 ### English
 
 - Fix Firefox favicons across saved sites, page lists, search, menus, and onboarding. Prefer the current page’s tab icon, then its origin favicon, with an initial fallback instead of relying on Chromium-only APIs.
@@ -21,6 +25,10 @@
 <!-- Working draft: update existing entries as a feature evolves. Before releasing, reconcile the shipping scope, merge duplicates, and edit matching Chinese and English notes, then move them to a dated version section. -->
 
 - Show “View all” in site menus only when bookmarks or tabs exceed the preview limit. Tab close buttons sit to the left of More, with outer rounded corners only on the last action. Actions appear on hover or keyboard focus and remain visible on touchscreens. Hidden actions retain their space so rows stay stable when moving the pointer away or using menus.
+
+- Upgrade the Popup into a context switcher and unified global search: surface cross-site Related Context based on tab relationships and foreground activity with one-click dismissal, add Alt/Option + 3 for Recent Switches (MRU), and search across all open tabs, saved links, bookmarks, and history while preserving normal/incognito isolation.
+
+- Add Smart Tab Group Suggestions (L3): suggest new native tab groups or additions to existing groups from related ungrouped tabs in the current normal window based on local foreground activity. Keep zero-footprint silence when no suggestions exist, show a soft toolbar dot when available, and support editing group titles/colors, unchecking tabs, persistent fingerprint dismissal, and one-click undo from both the New Tab review dialog and the Popup grouping view (`Alt/Option + 4`).
 
 ## 1.5.1
 

@@ -1380,13 +1380,34 @@
     "message": "No $1 from this website."
   },
   "popupSearchPlaceholder": {
-    "message": "Search saved links or this site’s pages…"
+    "message": "Search tabs, bookmarks, history, or saved links…"
   },
   "popupCurrentSite": {
     "message": "Current site"
   },
   "popupCurrentHost": {
     "message": "Current site · $1"
+  },
+  "popupRelatedContext": {
+    "message": "Related context"
+  },
+  "popupRecentSwitches": {
+    "message": "Recent switches"
+  },
+  "popupRecentShort": {
+    "message": "Recent"
+  },
+  "popupDismissRelated": {
+    "message": "Remove from related context"
+  },
+  "popupSourceBookmark": {
+    "message": "Bookmark"
+  },
+  "popupSourceSaved": {
+    "message": "Saved"
+  },
+  "popupNoRecentSwitches": {
+    "message": "No recent page switches recorded yet."
   },
   "popupNoSitePages": {
     "message": "No other open or recently visited pages on this site."
@@ -1454,6 +1475,9 @@
   "popupHelpAllSite": {
     "message": "View all current-site pages"
   },
+  "popupHelpRecentSwitches": {
+    "message": "View recent switches"
+  },
   "popupHelpSelect": {
     "message": "Select a search result"
   },
@@ -1476,10 +1500,10 @@
     "message": "Not assigned · set in browser"
   },
   "popupSearchScopeHost": {
-    "message": "Saved links and $1 tabs / recent history"
+    "message": "Search open tabs, bookmarks, history, and saved links"
   },
   "popupSearchScopeSaved": {
-    "message": "Search saved links"
+    "message": "Search open tabs, bookmarks, and saved links"
   },
   "popupStartSelection": {
     "message": "↓ Select a page"
@@ -1513,5 +1537,143 @@
   },
   "commandTabLocation": {
     "message": "Window $1 · Tab $2"
+  },
+  "tabGroupBadgeTooltip": {
+    "message": "NextTab · $1 tab group suggestions"
+  },
+  "showTabGroupSuggestions": {
+    "message": "Smart tab group suggestions"
+  },
+  "showTabGroupSuggestionsDescription": {
+    "message": "Suggest related ungrouped tabs on the New Tab page, in the popup, and with a subtle toolbar dot based on local foreground activity"
+  },
+  "tabGroupBannerSummaryOne": {
+    "message": "1 tab group suggestion ($1 ungrouped tabs)"
+  },
+  "tabGroupBannerSummary": {
+    "message": "$1 tab group suggestions ($2 ungrouped tabs)"
+  },
+  "tabGroupBannerReview": {
+    "message": "Review"
+  },
+  "tabGroupBannerDismiss": {
+    "message": "Dismiss suggestions"
+  },
+  "tabGroupDialogTitle": {
+    "message": "Smart tab group suggestions"
+  },
+  "tabGroupDialogSubtitle": {
+    "message": "Detected $1 group suggestions from related open tabs. Confirm to update browser tab groups."
+  },
+  "tabGroupDialogEmpty": {
+    "message": "No pending tab group suggestions."
+  },
+  "tabGroupDialogFooterHint": {
+    "message": "Press Enter in group name to apply · Esc to close"
+  },
+  "tabGroupRemainingCount": {
+    "message": "$1 remaining"
+  },
+  "tabGroupDismissAll": {
+    "message": "Dismiss all"
+  },
+  "tabGroupNewBadge": {
+    "message": "New tab group"
+  },
+  "tabGroupJoinBadge": {
+    "message": "Add to existing group"
+  },
+  "tabGroupNamePlaceholder": {
+    "message": "Enter tab group name…"
+  },
+  "tabGroupNameAriaLabel": {
+    "message": "Tab group name"
+  },
+  "tabGroupColorGroupLabel": {
+    "message": "Choose tab group color"
+  },
+  "tabGroupColorBlue": {
+    "message": "Blue"
+  },
+  "tabGroupColorPurple": {
+    "message": "Purple"
+  },
+  "tabGroupColorGreen": {
+    "message": "Green"
+  },
+  "tabGroupColorCyan": {
+    "message": "Cyan"
+  },
+  "tabGroupColorYellow": {
+    "message": "Yellow"
+  },
+  "tabGroupColorPink": {
+    "message": "Pink"
+  },
+  "tabGroupColorRed": {
+    "message": "Red"
+  },
+  "tabGroupColorGrey": {
+    "message": "Grey"
+  },
+  "tabGroupUntitled": {
+    "message": "Untitled group"
+  },
+  "tabGroupExistingCount": {
+    "message": "$1 tabs"
+  },
+  "tabGroupSelectedCount": {
+    "message": "$1 of $2 tabs selected"
+  },
+  "tabGroupMinCreateHint": {
+    "message": "Select at least 2 tabs to create a group"
+  },
+  "tabGroupMinJoinHint": {
+    "message": "Select at least 1 tab to join"
+  },
+  "tabGroupDismissGroup": {
+    "message": "Dismiss group"
+  },
+  "tabGroupDismissItem": {
+    "message": "Dismiss item"
+  },
+  "tabGroupDismissShort": {
+    "message": "Dismiss"
+  },
+  "tabGroupCreateAction": {
+    "message": "Create group ($1)"
+  },
+  "tabGroupJoinAction": {
+    "message": "Add to group ($1)"
+  },
+  "tabGroupCreatedToast": {
+    "message": "Created group \"$1\" ($2 tabs)"
+  },
+  "tabGroupJoinedToast": {
+    "message": "Added $2 tabs to \"$1\""
+  },
+  "tabGroupApplyFailed": {
+    "message": "Could not update tab group. Please try again."
+  },
+  "tabGroupUndoFailed": {
+    "message": "Could not undo tab grouping."
+  },
+  "tabGroupUndoneToast": {
+    "message": "Tab grouping undone"
+  },
+  "popupGroupBannerTextOne": {
+    "message": "1 group suggestion ($1 tabs)"
+  },
+  "popupGroupBannerText": {
+    "message": "$1 group suggestions ($2 tabs)"
+  },
+  "popupGroupBannerAction": {
+    "message": "Review"
+  },
+  "popupGroupKeyboardHint": {
+    "message": "Enter Apply · Esc Back"
+  },
+  "popupHelpGroupSuggestions": {
+    "message": "View smart tab group suggestions"
   }
 }

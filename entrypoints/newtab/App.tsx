@@ -4,11 +4,14 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { CommandModule, SettingPanel, ScrollLinkCardPage, OnboardingDialog, AddButton } from './components'
 import type { CommandModuleRef } from './components/command'
 import { useStorage } from '@/utils'
-import { settingStorage } from '@/utils/storage'
+import { contextPreferencesStorage, settingStorage } from '@/utils/storage'
 import { t } from '@/utils/i18n'
+import { useTabGroupSuggestions } from '@/hooks/useTabGroupSuggestions'
 import { QuickLinkSortMenu } from './components/link-card/quick-link-sort-menu'
 import { ReturnPagesSection } from './components/return-pages'
-import { useOpenTabs } from './hooks/useOpenTabs'
+import { TabGroupSuggestionBanner, TabGroupSuggestionsDialog } from './components/tab-group-suggestions'
+import { useProfileTabsState } from './hooks/useOpenTabs'
+import { useNewTabActivityContext } from './hooks/useActivitySnapshot'
 
 function TimeDisplay() {
   const [time, setTime] = useState(() => new Date())
@@ -49,8 +52,30 @@ function TimeDisplay() {
 
 export default function NewTab() {
   const settings = useStorage(settingStorage)
+  const contextPreferences = useStorage(contextPreferencesStorage)
   const commandRef = useRef<CommandModuleRef>(null)
-  const tabs = useOpenTabs((settings.showRecentPages ?? true) || settings.showOpenTabsInQuickUrlMenu)
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false)
+  const showRecentPages = settings.showRecentPages ?? true
+  const groupSuggestionsEnabled = showRecentPages && (settings.showTabGroupSuggestions ?? true)
+  const { tabs, refresh: refreshTabs } = useProfileTabsState(
+    showRecentPages || settings.showOpenTabsInQuickUrlMenu || groupSuggestionsEnabled,
+  )
+  const { windowId, incognito, snapshot } = useNewTabActivityContext(groupSuggestionsEnabled)
+  const {
+    suggestions: groupSuggestions,
+    applySuggestion,
+    undoGrouping,
+    dismissSuggestion,
+    dismissAll,
+  } = useTabGroupSuggestions({
+    enabled: groupSuggestionsEnabled,
+    incognito,
+    windowId,
+    tabs,
+    snapshot,
+    preferences: contextPreferences,
+    onRefreshTabs: refreshTabs,
+  })
 
   return (
     <div
@@ -73,9 +98,16 @@ export default function NewTab() {
         <section className="nt-search-section" aria-label={t('searchCommandPlaceholder')}>
           <CommandModule ref={commandRef} className="nt-command" />
         </section>
-        {(settings.showRecentPages ?? true) && (
+        {groupSuggestions.length > 0 && (
+          <TabGroupSuggestionBanner
+            suggestions={groupSuggestions}
+            onReview={() => setGroupDialogOpen(true)}
+            onDismissAll={dismissAll}
+          />
+        )}
+        {showRecentPages && (
           <Suspense fallback={null}>
-            <ReturnPagesSection tabs={tabs} />
+            <ReturnPagesSection tabs={tabs} hasBannerAbove={groupSuggestions.length > 0} />
           </Suspense>
         )}
         <section className="nt-links-section" aria-labelledby="nt-links-title">
@@ -89,6 +121,15 @@ export default function NewTab() {
           <ScrollLinkCardPage tabs={tabs} />
         </section>
       </main>
+      <TabGroupSuggestionsDialog
+        open={groupDialogOpen}
+        onOpenChange={setGroupDialogOpen}
+        suggestions={groupSuggestions}
+        onApplySuggestion={applySuggestion}
+        onUndoGrouping={undoGrouping}
+        onDismissSuggestion={dismissSuggestion}
+        onDismissAll={dismissAll}
+      />
       <OnboardingDialog />
     </div>
   )

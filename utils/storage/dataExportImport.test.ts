@@ -66,11 +66,14 @@ describe('settings import', () => {
     expect((await quickUrlItemsStorage.getValue()).map(item => item.id)).toEqual(['z', 'a'])
   })
 
-  it('imports the recent pages visibility setting', async () => {
-    const result = await importAllDataFromText(JSON.stringify({ settings: { showRecentPages: false } }))
+  it('imports the recent pages and tab group suggestions visibility settings', async () => {
+    const result = await importAllDataFromText(
+      JSON.stringify({ settings: { showRecentPages: false, showTabGroupSuggestions: false } }),
+    )
 
     expect(result.warnings).toEqual([])
     expect((await settingStorage.getValue()).showRecentPages).toBe(false)
+    expect((await settingStorage.getValue()).showTabGroupSuggestions).toBe(false)
   })
 
   it('ignores retired settings in older backup files', async () => {

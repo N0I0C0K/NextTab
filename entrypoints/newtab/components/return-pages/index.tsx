@@ -36,7 +36,13 @@ const sourceMessages = {
   history: { title: 'returnHistory', rules: 'returnHistoryRules', empty: 'returnHistoryEmpty' },
 } as const
 
-export function ReturnPagesSection({ tabs }: { tabs: chrome.tabs.Tab[] }) {
+export function ReturnPagesSection({
+  tabs,
+  hasBannerAbove = false,
+}: {
+  tabs: chrome.tabs.Tab[]
+  hasBannerAbove?: boolean
+}) {
   const savedSource = useStorage(returnPageSourceStorage)
   const [source, setSource] = useState<ReturnPageSource>(savedSource)
   const { pages: snapshot, loading, refreshing, error } = useReturnPages(source)
@@ -117,7 +123,7 @@ export function ReturnPagesSection({ tabs }: { tabs: chrome.tabs.Tab[] }) {
       window.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('resize', schedule)
     }
-  }, [pages, source, loading, loadingLayout])
+  }, [pages, source, loading, loadingLayout, hasBannerAbove])
 
   const status = error ? t('returnHistoryError') : t(sourceMessages[source].empty)
   const skeletonHeights = loadingLayout?.rowHeights ?? Array<number | undefined>(4).fill(undefined)

@@ -28,8 +28,20 @@ export type ActivityEvent = {
   source: ActivitySource
   /** Missing on legacy records; their exact cause cannot always be reconstructed from source. */
   reason?: ActivityReason
+  tabId?: number
+  windowId?: number
+  openerTabId?: number
+  groupId?: number
 }
-export type ForegroundPage = { tabId: number; windowId: number; key: string; url: string; title: string }
+export type ForegroundPage = {
+  tabId: number
+  windowId: number
+  key: string
+  url: string
+  title: string
+  openerTabId?: number
+  groupId?: number
+}
 export type ActiveView = ForegroundPage & { viewId: string; pageId: number; enteredAt: number }
 export type ActivitySnapshot = {
   pages: ActivityPage[]
@@ -39,12 +51,35 @@ export type ActivitySnapshot = {
   bytes: number
 }
 
-/** Statistics group by website and path; navigation still uses the full URL. */
+const DROPBOX_SCL_FILE_RE = /^(\/scl\/fi\/[^/]+)\/.*$/
+const GITLAB_SUBTAB_RE =
+  /^(.*\/-\/(?:merge_requests|issues)\/\d+)(?:\/(?:diffs|pipelines|commits|reports|designs|builds)(?:\/.*)?)?$/
+const GITHUB_PR_SUBTAB_RE = /^(\/[^/]+\/[^/]+\/pull\/\d+)(?:\/(?:files|commits|checks)(?:\/.*)?)?$/
+
+/** Extract valid tab relationship metadata while omitting Chrome's -1 ungrouped sentinel. */
+export function extractTabContextMeta(tab: chrome.tabs.Tab): { openerTabId?: number; groupId?: number } {
+  return {
+    ...(typeof tab.openerTabId === 'number' ? { openerTabId: tab.openerTabId } : {}),
+    ...(typeof tab.groupId === 'number' && tab.groupId >= 0 ? { groupId: tab.groupId } : {}),
+  }
+}
+
+/** Statistics group by canonical website, path, and SPA hash route; navigation still uses the full URL. */
 export function normalizePageUrl(value: string): string | null {
   try {
     const url = new URL(value)
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null
-    return `${url.origin}${url.pathname}`
+    const pathname = url.pathname
+      .replace(DROPBOX_SCL_FILE_RE, '$1')
+      .replace(GITLAB_SUBTAB_RE, '$1')
+      .replace(GITHUB_PR_SUBTAB_RE, '$1')
+    let spaHash = ''
+    if (url.hash.startsWith('#/') || url.hash.startsWith('#!/')) {
+      spaHash = url.hash.split('?')[0]
+      const minLength = spaHash.startsWith('#!/') ? 3 : 2
+      if (spaHash.length > minLength && spaHash.endsWith('/')) spaHash = spaHash.slice(0, -1)
+    }
+    return `${url.origin}${pathname}${spaHash}`
   } catch {
     return null
   }

@@ -1380,13 +1380,34 @@
     "message": "当前没有此网站的$1"
   },
   "popupSearchPlaceholder": {
-    "message": "搜索常用网站或当前站点页面…"
+    "message": "搜索标签页、书签、历史或常用网站…"
   },
   "popupCurrentSite": {
     "message": "当前站点"
   },
   "popupCurrentHost": {
     "message": "当前站点 · $1"
+  },
+  "popupRelatedContext": {
+    "message": "相关上下文"
+  },
+  "popupRecentSwitches": {
+    "message": "最近切换"
+  },
+  "popupRecentShort": {
+    "message": "最近"
+  },
+  "popupDismissRelated": {
+    "message": "从相关上下文中移除"
+  },
+  "popupSourceBookmark": {
+    "message": "书签"
+  },
+  "popupSourceSaved": {
+    "message": "常用网站"
+  },
+  "popupNoRecentSwitches": {
+    "message": "暂无最近切换记录"
   },
   "popupNoSitePages": {
     "message": "暂无同站点的其他标签或最近访问页面"
@@ -1454,6 +1475,9 @@
   "popupHelpAllSite": {
     "message": "查看当前站点全部页面"
   },
+  "popupHelpRecentSwitches": {
+    "message": "查看最近切换"
+  },
   "popupHelpSelect": {
     "message": "选择搜索结果"
   },
@@ -1476,10 +1500,10 @@
     "message": "未分配 · 请在浏览器中设置"
   },
   "popupSearchScopeHost": {
-    "message": "已保存链接及 $1 标签／近期历史"
+    "message": "搜索标签页、书签、历史和常用网站"
   },
   "popupSearchScopeSaved": {
-    "message": "搜索已保存链接"
+    "message": "搜索无痕标签页、书签和常用网站"
   },
   "popupStartSelection": {
     "message": "↓ 开始选择"
@@ -1513,5 +1537,143 @@
   },
   "commandTabLocation": {
     "message": "窗口 $1 · 标签页 $2"
+  },
+  "tabGroupBadgeTooltip": {
+    "message": "NextTab · $1 个标签组建议"
+  },
+  "showTabGroupSuggestions": {
+    "message": "智能标签页归组建议"
+  },
+  "showTabGroupSuggestionsDescription": {
+    "message": "基于本地前台活动，在新标签页、Popup 及工具栏柔和圆点中提示可整理的未分组标签"
+  },
+  "tabGroupBannerSummaryOne": {
+    "message": "发现 1 组可整理标签（共 $1 个未分组页面）"
+  },
+  "tabGroupBannerSummary": {
+    "message": "发现 $1 组可整理标签（共 $2 个未分组页面）"
+  },
+  "tabGroupBannerReview": {
+    "message": "查看整理"
+  },
+  "tabGroupBannerDismiss": {
+    "message": "暂时忽略建议"
+  },
+  "tabGroupDialogTitle": {
+    "message": "智能归组建议"
+  },
+  "tabGroupDialogSubtitle": {
+    "message": "共检测到 $1 组关联页面，确认后写入浏览器原生标签组"
+  },
+  "tabGroupDialogEmpty": {
+    "message": "当前没有待处理的归组建议"
+  },
+  "tabGroupDialogFooterHint": {
+    "message": "在组名输入框按 Enter 直接创建 · Esc 关闭弹窗"
+  },
+  "tabGroupRemainingCount": {
+    "message": "剩余 $1 组"
+  },
+  "tabGroupDismissAll": {
+    "message": "全部忽略"
+  },
+  "tabGroupNewBadge": {
+    "message": "新建标签组"
+  },
+  "tabGroupJoinBadge": {
+    "message": "归入已有标签组"
+  },
+  "tabGroupNamePlaceholder": {
+    "message": "输入标签组名称…"
+  },
+  "tabGroupNameAriaLabel": {
+    "message": "分组名称"
+  },
+  "tabGroupColorGroupLabel": {
+    "message": "选择标签组颜色"
+  },
+  "tabGroupColorBlue": {
+    "message": "蓝色"
+  },
+  "tabGroupColorPurple": {
+    "message": "紫色"
+  },
+  "tabGroupColorGreen": {
+    "message": "绿色"
+  },
+  "tabGroupColorCyan": {
+    "message": "青色"
+  },
+  "tabGroupColorYellow": {
+    "message": "黄色"
+  },
+  "tabGroupColorPink": {
+    "message": "粉色"
+  },
+  "tabGroupColorRed": {
+    "message": "红色"
+  },
+  "tabGroupColorGrey": {
+    "message": "灰色"
+  },
+  "tabGroupUntitled": {
+    "message": "未命名标签组"
+  },
+  "tabGroupExistingCount": {
+    "message": "已有 $1 个标签"
+  },
+  "tabGroupSelectedCount": {
+    "message": "已选中 $1 / $2 个标签页"
+  },
+  "tabGroupMinCreateHint": {
+    "message": "新建分组至少勾选 2 个标签页"
+  },
+  "tabGroupMinJoinHint": {
+    "message": "归入分组至少勾选 1 个标签页"
+  },
+  "tabGroupDismissGroup": {
+    "message": "忽略此组"
+  },
+  "tabGroupDismissItem": {
+    "message": "忽略此项"
+  },
+  "tabGroupDismissShort": {
+    "message": "忽略"
+  },
+  "tabGroupCreateAction": {
+    "message": "创建分组 ($1)"
+  },
+  "tabGroupJoinAction": {
+    "message": "归入组 ($1)"
+  },
+  "tabGroupCreatedToast": {
+    "message": "已创建标签组「$1」（$2 个标签）"
+  },
+  "tabGroupJoinedToast": {
+    "message": "已归入「$1」（+$2 个标签）"
+  },
+  "tabGroupApplyFailed": {
+    "message": "无法更新标签组，请重试。"
+  },
+  "tabGroupUndoFailed": {
+    "message": "无法撤销标签组操作。"
+  },
+  "tabGroupUndoneToast": {
+    "message": "已撤销标签组操作"
+  },
+  "popupGroupBannerTextOne": {
+    "message": "1 组可整理标签（$1 个页面）"
+  },
+  "popupGroupBannerText": {
+    "message": "$1 组可整理标签（$2 个页面）"
+  },
+  "popupGroupBannerAction": {
+    "message": "查看建议"
+  },
+  "popupGroupKeyboardHint": {
+    "message": "Enter 应用组名 · Esc 返回"
+  },
+  "popupHelpGroupSuggestions": {
+    "message": "查看智能归组建议"
   }
 }
