@@ -166,7 +166,7 @@ test('settings navigation and cards stay aligned while long descriptions remain 
   }
 
   const cards = page.getByTestId('homepage-settings').locator('.nt-setting-item')
-  await expect(cards).toHaveCount(5)
+  await expect(cards).toHaveCount(6)
   const heights = await cards.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().height))
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2)
 
@@ -246,13 +246,15 @@ test('homepage settings persist after reload', async ({ page, extensionId }) => 
   await openSettings(page)
 
   const switches = page.getByTestId('homepage-settings').getByRole('switch')
-  await expect(switches).toHaveCount(3)
+  await expect(switches).toHaveCount(4)
   await switches.nth(1).click()
   await switches.nth(2).click()
+  await switches.nth(3).click()
 
   await expect
     .poll(() => readExtensionStorage<Record<string, boolean>>(page, SETTINGS_KEY))
     .toMatchObject({
+      showTabGroupSuggestions: false,
       showBookmarksInQuickUrlMenu: false,
       showOpenTabsInQuickUrlMenu: false,
     })
@@ -262,6 +264,7 @@ test('homepage settings persist after reload', async ({ page, extensionId }) => 
   const persistedSwitches = page.getByTestId('homepage-settings').getByRole('switch')
   await expect(persistedSwitches.nth(1)).toHaveAttribute('aria-checked', 'false')
   await expect(persistedSwitches.nth(2)).toHaveAttribute('aria-checked', 'false')
+  await expect(persistedSwitches.nth(3)).toHaveAttribute('aria-checked', 'false')
 })
 
 test('appearance keeps the theme readable without a wallpaper', async ({ page, extensionId }) => {
