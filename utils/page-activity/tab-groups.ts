@@ -1,5 +1,4 @@
-import { getRelatedPages, type RelatedPageReason } from './context'
-import { normalizePageUrl, type ActivitySnapshot } from './model'
+import { isReturnablePage, normalizePageUrl, type ActivitySnapshot, type ActivitySource } from './model'
 
 export type TabGroupColor = 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan'
 
@@ -64,23 +63,75 @@ type EligibleTab = SuggestedGroupTab & {
   rawTab: chrome.tabs.Tab
 }
 
+type BehavioralEdgeReason = 'opener' | 'ping-pong' | 'direct-switch'
+
 type ClusterEdge = {
   u: number
   v: number
   score: number
-  reason: RelatedPageReason
+  reason: BehavioralEdgeReason
+}
+
+type ActivitySegment = {
+  key: string
+  enterAt: number
+  leaveAt: number
+  dwellMs: number
+  source: ActivitySource
+}
+
+type PageActivityStats = {
+  enters: number
+  totalDwellMs: number
+  lastVisitTime: number
+  latestUrl: string
+  latestTitle: string
+}
+
+type PairBehavioralStats = {
+  forwardCount: number
+  backwardCount: number
+  pingPongCount: number
+  weight: number
+}
+
+type BehavioralGraph = {
+  allHubKeys: Set<string>
+  dwellByKey: Map<string, number>
+  getAffinity: (keyA: string, keyB: string) => { score: number; reason: 'ping-pong' | 'direct-switch' } | null
 }
 
 const DEFAULT_MAX_SUGGESTIONS = 5
-const MAX_CLUSTER_SIZE = 8
+const MAX_CLUSTER_SIZE = 6
 const MAX_SUGGESTED_TITLE_LENGTH = 20
 
-const EXCLUDED_PATH_RE = /^\/search\/?$|\/redirect(?:\/|$)/i
+const HOUR_MS = 3_600_000
+const BEHAVIORAL_HALF_LIFE_HOURS = 36
+const DIRECT_GAP_MS = 45_000
+const DIRECT_TAU_MS = 15_000
+const PING_PONG_WINDOW_MS = 5 * 60_000
+const MIN_BEHAVIORAL_AFFINITY = 0.35
+
+const INSTANT_BOUNCE_MIN_ENTERS = 5
+const INSTANT_BOUNCE_MAX_AVG_DWELL_MS = 1500
+const DYNAMIC_HUB_MIN_NEIGHBORS = 10
+const DYNAMIC_HUB_MAX_AVG_DWELL_MS = 30_000
+const DYNAMIC_HUB_MAX_TOP2_SHARE = 0.4
+
+const STATIC_HUB_PATH_RE =
+  /^\/(?:search|home|paper|my-tasks|ai|trending|explore|notifications|inbox|settings|authorize)\/?$|^\/library(?:\/.*)?$|\/redirect(?:\/|$)|\/(?:signin|sign_in|login|logout|oauth|accountchooser)(?:\/|$)|\/-\/(?:merge_requests|pipelines|issues|jobs)\/?$|\/cycle\/active\/?$|\/issues\/assigned\/?$/i
+const ERROR_LOADING_TITLE_RE = /^(?:not found|404(?:\s+not found)?|页面加载出错|error|loading\.\.\.|正在重定向.*)$/i
+
 const LEADING_STATUS_RE = /^[\s💤🌙🔔●•]+/u
+const LEADING_UNREAD_RE = /^(?:\(\d+\+?\)|\[\d+\+?\])\s*/
 const LEADING_PREFIX_RE = /^(?:\[draft\]|draft:|wip:)\s*/i
 const LEADING_DATE_RE = /^(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}(?:\s*[:\-–|]\s*|\s+|$)|\d{2}\/\d{1,2}:(?:\s*[:\-–|]?\s*))/
-const TRAILING_SITE_SUFFIX_RE =
-  /(?:\s+[–-]\s+(?:Dropbox Paper|Google 表格|Google Docs|Google Slides|GitHub|Google 搜索|Google Search)|\s+·\s+(?:GitLab|Metabase)|\s+›\s+Overview|\s+\|\s+(?:Slack|Notion))\s*$/i
+const TRAILING_SEPARATOR_RE = /^(.*)\s+(?:[–—|·›]|-)\s+([^–—|·›-]+)$/
+const TAIL_SENTENCE_PUNCT_RE = /[。！？!?，,;；]/
+const SECONDARY_BREADCRUMB_RE =
+  /^(?:合并请求|问题|议题|工单|概览|详情|设置|文档|pull requests?|merge requests?|overview|issues?|discussions?|actions|projects?|settings|boards?|pipelines?|jobs?|commits?|files?)$/i
+const ORG_REPO_SLUG_RE = /^[^/\s]+\s*\/\s*[^/\s]+$/
+const GENERIC_HOST_TOKENS = new Set(['www', 'com', 'net', 'org', 'app', 'apps', 'gov', 'edu'])
 
 const VALID_COLORS = new Set<string>(TAB_GROUP_COLORS)
 
@@ -102,12 +153,67 @@ function extractHost(canonicalKey: string): string {
   }
 }
 
-function isExcludedPath(canonicalKey: string): boolean {
+function recencyDecay(now: number, timestamp: number): number {
+  const hoursAgo = Math.max(0, (now - timestamp) / HOUR_MS)
+  return 2 ** (-hoursAgo / BEHAVIORAL_HALF_LIFE_HOURS)
+}
+
+function isStaticHubPath(canonicalKey: string): boolean {
   try {
-    return EXCLUDED_PATH_RE.test(new URL(canonicalKey).pathname)
+    return STATIC_HUB_PATH_RE.test(new URL(canonicalKey).pathname)
   } catch {
     return false
   }
+}
+
+function isErrorOrLoadingTitle(title?: string): boolean {
+  const trimmed = title?.trim()
+  return Boolean(trimmed && ERROR_LOADING_TITLE_RE.test(trimmed))
+}
+
+function isBareRootSingleWordHub(rawUrl: string, canonicalKey: string, title?: string): boolean {
+  try {
+    const canonical = new URL(canonicalKey)
+    if (canonical.pathname !== '/' || canonical.hash) return false
+    if (rawUrl) {
+      const raw = new URL(rawUrl)
+      if (raw.pathname !== '/' || raw.hash) return false
+    }
+    const trimmed = title?.trim()
+    if (!trimmed || /^https?:\/\//i.test(trimmed)) return false
+    return !/\s/.test(trimmed)
+  } catch {
+    return false
+  }
+}
+
+function isStaticHubPage(rawUrl: string, canonicalKey: string, title?: string): boolean {
+  return (
+    isStaticHubPath(canonicalKey) ||
+    isErrorOrLoadingTitle(title) ||
+    isBareRootSingleWordHub(rawUrl, canonicalKey, title)
+  )
+}
+
+function extractHostTokens(fallbackHost?: string): string[] {
+  if (!fallbackHost) return []
+  const tokens = new Set<string>()
+  for (const label of fallbackHost.toLowerCase().split('.')) {
+    for (const part of label.split(/[^a-z0-9]+/)) {
+      if (part.length >= 3 && !GENERIC_HOST_TOKENS.has(part)) tokens.add(part)
+    }
+    const compact = label.replace(/[^a-z0-9]+/g, '')
+    if (compact.length >= 3 && !GENERIC_HOST_TOKENS.has(compact)) tokens.add(compact)
+  }
+  return [...tokens]
+}
+
+function matchesHostToken(tail: string, hostTokens: readonly string[]): boolean {
+  if (hostTokens.length === 0) return false
+  const lowerTail = tail.toLowerCase()
+  const tailParts = lowerTail.split(/[^a-z0-9]+/).filter(Boolean)
+  const tailCompact = lowerTail.replace(/[^a-z0-9]+/g, '')
+  return hostTokens.some(token => tailParts.includes(token) || tailCompact === token)
 }
 
 function capTitleLength(title: string): string {
@@ -121,7 +227,7 @@ function capTitleLength(title: string): string {
 
 /**
  * Normalize a page title into a compact Chrome tab group label by stripping status icons,
- * draft/WIP prefixes, leading dates, and common trailing site suffixes.
+ * unread counts, draft/WIP prefixes, leading dates, and generic trailing site/breadcrumb suffixes.
  */
 export function cleanSuggestedGroupTitle(rawTitle: string, fallbackHost?: string): string {
   let cleaned = rawTitle.trim()
@@ -130,16 +236,35 @@ export function cleanSuggestedGroupTitle(rawTitle: string, fallbackHost?: string
     previous = cleaned
     cleaned = cleaned
       .replace(LEADING_STATUS_RE, '')
+      .replace(LEADING_UNREAD_RE, '')
       .replace(LEADING_PREFIX_RE, '')
       .replace(LEADING_DATE_RE, '')
       .replace(LEADING_STATUS_RE, '')
       .trim()
   }
 
-  previous = ''
-  while (cleaned !== previous) {
-    previous = cleaned
-    cleaned = cleaned.replace(TRAILING_SITE_SUFFIX_RE, '').trim()
+  const hostTokens = extractHostTokens(fallbackHost)
+  const firstMatch = cleaned.match(TRAILING_SEPARATOR_RE)
+  if (firstMatch) {
+    const head = firstMatch[1].trim()
+    const tail = firstMatch[2].trim()
+    const shouldStripFirst =
+      head.length >= 4 &&
+      ((tail.length <= 22 && !TAIL_SENTENCE_PUNCT_RE.test(tail)) || matchesHostToken(tail, hostTokens))
+    if (shouldStripFirst) {
+      cleaned = head
+      const secondMatch = cleaned.match(TRAILING_SEPARATOR_RE)
+      if (secondMatch) {
+        const nextHead = secondMatch[1].trim()
+        const nextTail = secondMatch[2].trim()
+        const shouldStripSecond =
+          nextHead.length >= 4 &&
+          (matchesHostToken(nextTail, hostTokens) ||
+            SECONDARY_BREADCRUMB_RE.test(nextTail) ||
+            ORG_REPO_SLUG_RE.test(nextTail))
+        if (shouldStripSecond) cleaned = nextHead
+      }
+    }
   }
 
   if (!cleaned) {
@@ -149,11 +274,28 @@ export function cleanSuggestedGroupTitle(rawTitle: string, fallbackHost?: string
   return capTitleLength(cleaned)
 }
 
-function computeDwellByKey(snapshot: ActivitySnapshot, now: number): Map<string, number> {
-  const pageKeyById = new Map<number, string>()
+function makePairId(a: string, b: string): [string, string, string] {
+  const [u, v] = a < b ? [a, b] : [b, a]
+  return [u, v, `${u}\0${v}`]
+}
+
+function buildBehavioralGraph(snapshot: ActivitySnapshot, now: number): BehavioralGraph {
+  const pageById = new Map<number, { key: string; url: string; title: string }>()
+  const statsByKey = new Map<string, PageActivityStats>()
+
   for (const page of snapshot.pages) {
-    const key = normalizePageUrl(page.url) ?? page.key
-    pageKeyById.set(page.id, key)
+    const canonicalKey = normalizePageUrl(page.url) ?? page.key
+    if (!isReturnablePage(canonicalKey)) continue
+    pageById.set(page.id, { key: canonicalKey, url: page.url, title: page.title })
+    if (!statsByKey.has(canonicalKey)) {
+      statsByKey.set(canonicalKey, {
+        enters: 0,
+        totalDwellMs: 0,
+        lastVisitTime: 0,
+        latestUrl: page.url,
+        latestTitle: page.title,
+      })
+    }
   }
 
   const enters = new Map<string, ActivitySnapshot['events'][number]>()
@@ -165,69 +307,163 @@ function computeDwellByKey(snapshot: ActivitySnapshot, now: number): Map<string,
     if (!prev || event.at < prev.at) bucket.set(event.viewId, event)
   }
 
-  const dwellByKey = new Map<string, number>()
+  const segments: ActivitySegment[] = []
   for (const [viewId, enter] of enters) {
-    const key = pageKeyById.get(enter.pageId)
-    if (!key) continue
+    const page = pageById.get(enter.pageId)
+    if (!page) continue
     const leave = leaves.get(viewId)
     const leaveAt = leave?.at ?? (viewId === snapshot.activeViewId ? now : undefined)
     if (leaveAt === undefined || (leave && leave.pageId !== enter.pageId) || leaveAt < enter.at) continue
-    dwellByKey.set(key, (dwellByKey.get(key) ?? 0) + (leaveAt - enter.at))
-  }
-  return dwellByKey
-}
+    const dwellMs = leaveAt - enter.at
+    segments.push({
+      key: page.key,
+      enterAt: enter.at,
+      leaveAt,
+      dwellMs,
+      source: enter.source,
+    })
 
-function reasonPriority(reason: RelatedPageReason): number {
-  if (reason === 'opener') return 3
-  if (reason === 'ping-pong') return 2
-  return 1
-}
-
-function partitionLargeComponent(
-  componentIds: number[],
-  adjacency: Map<number, Array<{ neighborId: number; score: number }>>,
-): number[][] {
-  if (componentIds.length <= MAX_CLUSTER_SIZE) return [componentIds]
-
-  const weightedDegree = new Map<number, number>()
-  for (const id of componentIds) {
-    const sum = (adjacency.get(id) ?? []).reduce((acc, edge) => acc + edge.score, 0)
-    weightedDegree.set(id, sum)
-  }
-
-  const unassigned = new Set(componentIds)
-  const clusters: number[][] = []
-
-  while (unassigned.size > 0) {
-    const seed = [...unassigned].sort((a, b) => (weightedDegree.get(b) ?? 0) - (weightedDegree.get(a) ?? 0) || a - b)[0]
-    const cluster = [seed]
-    unassigned.delete(seed)
-
-    while (cluster.length < MAX_CLUSTER_SIZE) {
-      let bestNeighbor: number | undefined
-      let bestWeight = -1
-      for (const candidate of unassigned) {
-        let weightToCluster = 0
-        for (const edge of adjacency.get(candidate) ?? []) {
-          if (cluster.includes(edge.neighborId)) weightToCluster += edge.score
-        }
-        if (weightToCluster <= 0) continue
-        if (
-          weightToCluster > bestWeight ||
-          (weightToCluster === bestWeight && candidate < (bestNeighbor ?? Infinity))
-        ) {
-          bestWeight = weightToCluster
-          bestNeighbor = candidate
-        }
-      }
-      if (bestNeighbor === undefined) break
-      cluster.push(bestNeighbor)
-      unassigned.delete(bestNeighbor)
+    const stats = statsByKey.get(page.key)!
+    stats.enters += 1
+    stats.totalDwellMs += dwellMs
+    if (leaveAt >= stats.lastVisitTime) {
+      stats.lastVisitTime = leaveAt
+      stats.latestUrl = page.url
+      if (page.title.trim()) stats.latestTitle = page.title
     }
-    clusters.push(cluster)
   }
 
-  return clusters
+  segments.sort((a, b) => a.enterAt - b.enterAt || a.leaveAt - b.leaveAt)
+
+  const staticHubKeys = new Set<string>()
+  const dwellByKey = new Map<string, number>()
+  for (const [key, stats] of statsByKey) {
+    dwellByKey.set(key, stats.totalDwellMs)
+    const isBounce =
+      stats.enters >= INSTANT_BOUNCE_MIN_ENTERS && stats.totalDwellMs / stats.enters < INSTANT_BOUNCE_MAX_AVG_DWELL_MS
+    if (isBounce || isStaticHubPage(stats.latestUrl, key, stats.latestTitle)) {
+      staticHubKeys.add(key)
+    }
+  }
+
+  // First pass: direct neighbor weights among non-static-hubs to detect dynamic hubs.
+  const neighborWeights = new Map<string, Map<string, number>>()
+  const addNeighborWeight = (from: string, to: string, weight: number) => {
+    let map = neighborWeights.get(from)
+    if (!map) {
+      map = new Map()
+      neighborWeights.set(from, map)
+    }
+    map.set(to, (map.get(to) ?? 0) + weight)
+  }
+
+  for (let i = 0; i < segments.length - 1; i++) {
+    const prev = segments[i]
+    const curr = segments[i + 1]
+    if (staticHubKeys.has(prev.key) || staticHubKeys.has(curr.key)) continue
+    if (prev.key === curr.key) continue
+    const gap = curr.enterAt - prev.leaveAt
+    if (gap < 0 || gap > DIRECT_GAP_MS) continue
+
+    const navFactor = prev.source === 'navigation' && curr.source === 'navigation' ? 0.5 : 1.0
+    const weight = Math.exp(-gap / DIRECT_TAU_MS) * navFactor * recencyDecay(now, curr.enterAt)
+    addNeighborWeight(prev.key, curr.key, weight)
+    addNeighborWeight(curr.key, prev.key, weight)
+  }
+
+  const allHubKeys = new Set<string>(staticHubKeys)
+  for (const [key, neighbors] of neighborWeights) {
+    if (neighbors.size < DYNAMIC_HUB_MIN_NEIGHBORS) continue
+    const stats = statsByKey.get(key)
+    const avgDwellMs = stats && stats.enters > 0 ? stats.totalDwellMs / stats.enters : 0
+    if (avgDwellMs >= DYNAMIC_HUB_MAX_AVG_DWELL_MS) continue
+
+    const sortedWeights = [...neighbors.values()].sort((a, b) => b - a)
+    const totalWeight = sortedWeights.reduce((sum, value) => sum + value, 0)
+    const top2Share = totalWeight > 0 ? ((sortedWeights[0] ?? 0) + (sortedWeights[1] ?? 0)) / totalWeight : 0
+    if (top2Share < DYNAMIC_HUB_MAX_TOP2_SHARE) {
+      allHubKeys.add(key)
+    }
+  }
+
+  // Second pass: compute strict bidirectional / ping-pong behavioral affinity excluding all hubs.
+  const pairStats = new Map<string, PairBehavioralStats>()
+  const weightedDegree = new Map<string, number>()
+
+  const getPair = (u: string, v: string, pairId: string): PairBehavioralStats => {
+    let entry = pairStats.get(pairId)
+    if (!entry) {
+      entry = { forwardCount: 0, backwardCount: 0, pingPongCount: 0, weight: 0 }
+      pairStats.set(pairId, entry)
+    }
+    return entry
+  }
+
+  for (let i = 0; i < segments.length - 1; i++) {
+    const prev = segments[i]
+    const curr = segments[i + 1]
+    if (allHubKeys.has(prev.key) || allHubKeys.has(curr.key)) continue
+    if (prev.key === curr.key) continue
+    const gap = curr.enterAt - prev.leaveAt
+    if (gap < 0 || gap > DIRECT_GAP_MS) continue
+
+    const navFactor = prev.source === 'navigation' && curr.source === 'navigation' ? 0.5 : 1.0
+    const weight = Math.exp(-gap / DIRECT_TAU_MS) * navFactor * recencyDecay(now, curr.enterAt)
+    const [u, , pairId] = makePairId(prev.key, curr.key)
+    const entry = getPair(prev.key, curr.key, pairId)
+    if (prev.key === u) entry.forwardCount += 1
+    else entry.backwardCount += 1
+    entry.weight += weight
+    weightedDegree.set(prev.key, (weightedDegree.get(prev.key) ?? 0) + weight)
+    weightedDegree.set(curr.key, (weightedDegree.get(curr.key) ?? 0) + weight)
+  }
+
+  for (let i = 0; i < segments.length - 2; i++) {
+    const s0 = segments[i]
+    const s1 = segments[i + 1]
+    const s2 = segments[i + 2]
+    if (allHubKeys.has(s0.key) || allHubKeys.has(s1.key) || allHubKeys.has(s2.key)) continue
+    if (s0.key !== s2.key || s0.key === s1.key) continue
+    if (s2.enterAt - s0.leaveAt > PING_PONG_WINDOW_MS) continue
+
+    const bonus = 2.5 * recencyDecay(now, s2.enterAt)
+    const [, , pairId] = makePairId(s0.key, s1.key)
+    const entry = getPair(s0.key, s1.key, pairId)
+    entry.pingPongCount += 1
+    entry.weight += bonus
+    weightedDegree.set(s0.key, (weightedDegree.get(s0.key) ?? 0) + bonus)
+    weightedDegree.set(s1.key, (weightedDegree.get(s1.key) ?? 0) + bonus)
+  }
+
+  const getAffinity = (keyA: string, keyB: string): { score: number; reason: 'ping-pong' | 'direct-switch' } | null => {
+    if (keyA === keyB || allHubKeys.has(keyA) || allHubKeys.has(keyB)) return null
+    const [u, v, pairId] = makePairId(keyA, keyB)
+    const entry = pairStats.get(pairId)
+    if (!entry) return null
+    const hasPingPong = entry.pingPongCount >= 1
+    const hasBidirectional = entry.forwardCount >= 1 && entry.backwardCount >= 1
+    if (!hasPingPong && !hasBidirectional) return null
+
+    const degU = weightedDegree.get(u) ?? 0
+    const degV = weightedDegree.get(v) ?? 0
+    const denom = Math.sqrt(degU * degV)
+    if (denom <= 0) return null
+    const affinity = entry.weight / denom
+    if (affinity < MIN_BEHAVIORAL_AFFINITY) return null
+    return {
+      score: affinity,
+      reason: hasPingPong ? 'ping-pong' : 'direct-switch',
+    }
+  }
+
+  return { allHubKeys, dwellByKey, getAffinity }
+}
+
+function isTabHub(tab: chrome.tabs.Tab, allHubKeys: ReadonlySet<string>): boolean {
+  const rawUrl = resolveTabUrl(tab)
+  const canonicalKey = normalizePageUrl(rawUrl)
+  if (!canonicalKey) return true
+  return allHubKeys.has(canonicalKey) || isStaticHubPage(rawUrl, canonicalKey, tab.title)
 }
 
 function pickAnchorTab(clusterTabs: EligibleTab[], dwellByKey: ReadonlyMap<string, number>): EligibleTab {
@@ -287,8 +523,8 @@ function toSuggestedTab(tab: EligibleTab): SuggestedGroupTab {
 
 /**
  * Compute single-window smart tab group suggestions:
- * Step A matches ungrouped tabs to existing groups (join), and Step B clusters
- * remaining ungrouped tabs into candidate new groups (create).
+ * Step A matches ungrouped non-hub tabs to existing groups (join), and Step B grows dense core
+ * clusters from remaining ungrouped non-hub tabs into candidate new groups (create).
  */
 export function buildTabGroupSuggestions(
   snapshot: ActivitySnapshot,
@@ -310,6 +546,7 @@ export function buildTabGroupSuggestions(
   )
   if (scopedTabs.length === 0) return []
 
+  const graph = buildBehavioralGraph(snapshot, now)
   const groupedTabsByGroupId = new Map<number, chrome.tabs.Tab[]>()
   const ungroupedTabs: EligibleTab[] = []
 
@@ -325,7 +562,7 @@ export function buildTabGroupSuggestions(
     if (tab.pinned) continue
     const rawUrl = resolveTabUrl(tab)
     const canonicalKey = normalizePageUrl(rawUrl)
-    if (!canonicalKey || isExcludedPath(canonicalKey)) continue
+    if (!canonicalKey || isTabHub(tab, graph.allHubKeys)) continue
     const host = extractHost(canonicalKey)
     ungroupedTabs.push({
       tabId: tab.id,
@@ -343,65 +580,52 @@ export function buildTabGroupSuggestions(
   ungroupedTabs.sort((a, b) => a.index - b.index || a.tabId - b.tabId)
   if (ungroupedTabs.length === 0) return []
 
-  // Step A: Match ungrouped tabs to existing groups in this window.
+  // Step A: Match ungrouped non-hub tabs to existing groups in this window.
   const activeGroups = existingGroups
     .filter(group => group.windowId === windowId && (groupedTabsByGroupId.get(group.id)?.length ?? 0) >= 1)
     .map(group => {
       const members = groupedTabsByGroupId.get(group.id)!
-      const tabIds = new Set<number>()
-      const canonicalKeys = new Set<string>()
+      const allCanonicalKeys = new Set<string>()
+      const nonHubMembers: chrome.tabs.Tab[] = []
+      const nonHubTabIds = new Set<number>()
+      const nonHubCanonicalKeys = new Set<string>()
       for (const member of members) {
-        if (typeof member.id === 'number') tabIds.add(member.id)
         const key = normalizePageUrl(resolveTabUrl(member))
-        if (key) canonicalKeys.add(key)
+        if (key) allCanonicalKeys.add(key)
+        if (!isTabHub(member, graph.allHubKeys)) {
+          nonHubMembers.push(member)
+          if (typeof member.id === 'number') nonHubTabIds.add(member.id)
+          if (key) nonHubCanonicalKeys.add(key)
+        }
       }
-      return { group, members, tabIds, canonicalKeys }
+      return { group, allCanonicalKeys, nonHubMembers, nonHubTabIds, nonHubCanonicalKeys }
     })
 
   const joinMatches = new Map<number, { group: TabGroupInfo; tabs: EligibleTab[]; score: number }>()
   const assignedTabIds = new Set<number>()
 
   if (activeGroups.length > 0) {
-    const relatedLimit = Math.max(20, scopedTabs.length)
     for (const orphan of ungroupedTabs) {
-      const related = getRelatedPages(
-        snapshot,
-        { tabId: orphan.tabId, url: orphan.url, openerTabId: orphan.rawTab.openerTabId },
-        scopedTabs,
-        { now, limit: relatedLimit },
-      )
-
       let bestTarget: (typeof activeGroups)[number] | undefined
       let bestScore = 0
 
       for (const candidate of activeGroups) {
         const hasOpenerLink =
-          (typeof orphan.rawTab.openerTabId === 'number' && candidate.tabIds.has(orphan.rawTab.openerTabId)) ||
-          candidate.members.some(member => member.openerTabId === orphan.tabId)
-        const hasCanonicalLink = candidate.canonicalKeys.has(orphan.canonicalKey)
+          (typeof orphan.rawTab.openerTabId === 'number' && candidate.nonHubTabIds.has(orphan.rawTab.openerTabId)) ||
+          candidate.nonHubMembers.some(member => member.openerTabId === orphan.tabId)
+        const hasCanonicalLink = candidate.allCanonicalKeys.has(orphan.canonicalKey)
         const structuralScore = (hasOpenerLink ? 3.0 : 0) + (hasCanonicalLink ? 3.5 : 0)
 
         let bestBehavioral = 0
         let behavioralSum = 0
-        let behavioralCount = 0
-        for (const item of related) {
-          if (!item.isOpen) continue
-          const inGroup =
-            (typeof item.tabId === 'number' && candidate.tabIds.has(item.tabId)) ||
-            candidate.canonicalKeys.has(item.canonicalKey)
-          if (!inGroup) continue
-
-          const pureBehavioral = Math.max(
-            0,
-            item.score - (item.reason === 'opener' ? 3.0 : item.reason === 'group' ? 3.5 : 0),
-          )
-          if (pureBehavioral <= 0) continue
-          behavioralSum += pureBehavioral
-          behavioralCount += 1
-          if (pureBehavioral > bestBehavioral) bestBehavioral = pureBehavioral
+        for (const memberKey of candidate.nonHubCanonicalKeys) {
+          const affinity = graph.getAffinity(orphan.canonicalKey, memberKey)
+          if (!affinity) continue
+          behavioralSum += affinity.score
+          if (affinity.score > bestBehavioral) bestBehavioral = affinity.score
         }
 
-        const qualifies = structuralScore > 0 || bestBehavioral >= 0.25 || behavioralCount >= 2
+        const qualifies = hasOpenerLink || hasCanonicalLink || bestBehavioral >= MIN_BEHAVIORAL_AFFINITY
         if (!qualifies) continue
 
         const totalScore = structuralScore + behavioralSum
@@ -447,7 +671,7 @@ export function buildTabGroupSuggestions(
     })
   }
 
-  // Step B: Cluster remaining ungrouped tabs into new group suggestions.
+  // Step B: Dense core growth from strongest edges (no BFS chaining).
   const remaining = ungroupedTabs.filter(tab => !assignedTabIds.has(tab.tabId))
   const createCandidates: Array<{
     fingerprint: string
@@ -457,104 +681,130 @@ export function buildTabGroupSuggestions(
   }> = []
 
   if (remaining.length >= 2) {
-    const remainingRaw = remaining.map(t => t.rawTab)
     const remainingById = new Map(remaining.map(t => [t.tabId, t]))
-    const edgeMap = new Map<string, ClusterEdge>()
-    const relatedLimit = Math.max(20, remaining.length)
+    const edges: ClusterEdge[] = []
+    const edgeScoreByPair = new Map<string, number>()
 
-    for (const tab of remaining) {
-      const related = getRelatedPages(
-        snapshot,
-        { tabId: tab.tabId, url: tab.url, openerTabId: tab.rawTab.openerTabId },
-        remainingRaw,
-        { now, limit: relatedLimit },
-      )
-      for (const item of related) {
-        if (item.reason !== 'opener' && item.score < 0.2) continue
-        const targetIds =
-          typeof item.tabId === 'number' && remainingById.has(item.tabId)
-            ? [item.tabId]
-            : remaining.filter(t => t.canonicalKey === item.canonicalKey && t.tabId !== tab.tabId).map(t => t.tabId)
+    for (let i = 0; i < remaining.length; i++) {
+      const a = remaining[i]
+      for (let j = i + 1; j < remaining.length; j++) {
+        const b = remaining[j]
+        if (a.canonicalKey === b.canonicalKey) continue
 
-        for (const targetId of targetIds) {
-          if (targetId === tab.tabId) continue
-          const [u, v] = tab.tabId < targetId ? [tab.tabId, targetId] : [targetId, tab.tabId]
-          const edgeKey = `${u}:${v}`
-          const existing = edgeMap.get(edgeKey)
-          if (!existing) {
-            edgeMap.set(edgeKey, { u, v, score: item.score, reason: item.reason })
-          } else {
-            existing.score = Math.max(existing.score, item.score)
-            if (reasonPriority(item.reason) > reasonPriority(existing.reason)) {
-              existing.reason = item.reason
+        const hasOpener = a.rawTab.openerTabId === b.tabId || b.rawTab.openerTabId === a.tabId
+        const affinity = graph.getAffinity(a.canonicalKey, b.canonicalKey)
+        if (!hasOpener && !affinity) continue
+
+        const score = (hasOpener ? 3.0 : 0) + (affinity ? affinity.score : 0)
+        const reason: BehavioralEdgeReason = hasOpener ? 'opener' : affinity!.reason
+        const [u, v] = a.tabId < b.tabId ? [a.tabId, b.tabId] : [b.tabId, a.tabId]
+        edges.push({ u, v, score, reason })
+        edgeScoreByPair.set(`${u}:${v}`, score)
+      }
+    }
+
+    edges.sort((e1, e2) => {
+      if (e2.score !== e1.score) return e2.score - e1.score
+      const t1u = remainingById.get(e1.u)!
+      const t1v = remainingById.get(e1.v)!
+      const t2u = remainingById.get(e2.u)!
+      const t2v = remainingById.get(e2.v)!
+      const minIdx1 = Math.min(t1u.index, t1v.index)
+      const minIdx2 = Math.min(t2u.index, t2v.index)
+      if (minIdx1 !== minIdx2) return minIdx1 - minIdx2
+      const maxIdx1 = Math.max(t1u.index, t1v.index)
+      const maxIdx2 = Math.max(t2u.index, t2v.index)
+      if (maxIdx1 !== maxIdx2) return maxIdx1 - maxIdx2
+      return e1.u - e2.u || e1.v - e2.v
+    })
+
+    const clusteredTabIds = new Set<number>()
+
+    for (const seed of edges) {
+      if (clusteredTabIds.has(seed.u) || clusteredTabIds.has(seed.v)) continue
+
+      const seedU = remainingById.get(seed.u)!
+      const seedV = remainingById.get(seed.v)!
+      const cluster: EligibleTab[] = [seedU, seedV]
+      const clusterTabIds = new Set<number>([seedU.tabId, seedV.tabId])
+      const clusterKeys = new Set<string>([seedU.canonicalKey, seedV.canonicalKey])
+
+      while (cluster.length < MAX_CLUSTER_SIZE) {
+        let bestCandidate: EligibleTab | undefined
+        let bestCandidateScore = -1
+
+        for (const candidate of remaining) {
+          if (clusteredTabIds.has(candidate.tabId) || clusterTabIds.has(candidate.tabId)) continue
+          if (clusterKeys.has(candidate.canonicalKey)) continue
+
+          let openerLinkCount = 0
+          let strongBehavCount = 0
+          let behavSum = 0
+
+          for (const member of cluster) {
+            if (candidate.rawTab.openerTabId === member.tabId || member.rawTab.openerTabId === candidate.tabId) {
+              openerLinkCount += 1
+            }
+            const affinity = graph.getAffinity(candidate.canonicalKey, member.canonicalKey)
+            if (affinity) {
+              strongBehavCount += 1
+              behavSum += affinity.score
             }
           }
-        }
-      }
-    }
 
-    const adjacency = new Map<number, Array<{ neighborId: number; score: number }>>()
-    for (const tab of remaining) adjacency.set(tab.tabId, [])
-    for (const edge of edgeMap.values()) {
-      adjacency.get(edge.u)!.push({ neighborId: edge.v, score: edge.score })
-      adjacency.get(edge.v)!.push({ neighborId: edge.u, score: edge.score })
-    }
+          const requiredNeighbors = Math.ceil(cluster.length * 0.5)
+          const avgBehav = behavSum / cluster.length
+          const qualifiesByOpener = openerLinkCount > 0
+          const qualifiesByBehavior = strongBehavCount >= requiredNeighbors && avgBehav >= MIN_BEHAVIORAL_AFFINITY
+          if (!qualifiesByOpener && !qualifiesByBehavior) continue
 
-    const visited = new Set<number>()
-    const components: number[][] = []
-    for (const tab of remaining) {
-      if (visited.has(tab.tabId)) continue
-      const queue = [tab.tabId]
-      visited.add(tab.tabId)
-      const component: number[] = []
-      while (queue.length > 0) {
-        const current = queue.shift()!
-        component.push(current)
-        for (const { neighborId } of adjacency.get(current) ?? []) {
-          if (!visited.has(neighborId)) {
-            visited.add(neighborId)
-            queue.push(neighborId)
+          const candidateScore = openerLinkCount * 3.0 + behavSum
+          if (
+            candidateScore > bestCandidateScore ||
+            (candidateScore === bestCandidateScore &&
+              bestCandidate &&
+              (candidate.index < bestCandidate.index ||
+                (candidate.index === bestCandidate.index && candidate.tabId < bestCandidate.tabId)))
+          ) {
+            bestCandidateScore = candidateScore
+            bestCandidate = candidate
           }
         }
+
+        if (!bestCandidate) break
+        cluster.push(bestCandidate)
+        clusterTabIds.add(bestCandidate.tabId)
+        clusterKeys.add(bestCandidate.canonicalKey)
       }
-      if (component.length >= 2) {
-        components.push(...partitionLargeComponent(component, adjacency))
-      }
-    }
 
-    const dwellByKey = computeDwellByKey(snapshot, now)
-
-    for (const clusterIds of components) {
-      if (clusterIds.length < 2) continue
-      const clusterSet = new Set(clusterIds)
-      const clusterTabs = clusterIds
-        .map(id => remainingById.get(id)!)
-        .sort((a, b) => a.index - b.index || a.tabId - b.tabId)
-      const uniqueKeys = [...new Set(clusterTabs.map(t => t.canonicalKey))].sort()
-      if (uniqueKeys.length < 2) continue
-
-      const internalEdges = [...edgeMap.values()].filter(edge => clusterSet.has(edge.u) && clusterSet.has(edge.v))
-      if (internalEdges.length === 0) continue
-
-      const distinctHosts = new Set(clusterTabs.map(t => t.host).filter(Boolean)).size
-      const hasStrongEdge = internalEdges.some(
-        edge => edge.reason === 'opener' || edge.reason === 'ping-pong' || edge.score >= 0.25,
-      )
-      const passesQualityGate =
-        clusterTabs.length >= 3 || (clusterTabs.length >= 2 && distinctHosts >= 2 && hasStrongEdge)
+      const distinctHosts = new Set(cluster.map(t => t.host).filter(Boolean)).size
+      const passesQualityGate = cluster.length >= 3 || (cluster.length >= 2 && distinctHosts >= 2)
       if (!passesQualityGate) continue
 
+      for (const member of cluster) clusteredTabIds.add(member.tabId)
+
+      const sortedClusterTabs = [...cluster].sort((a, b) => a.index - b.index || a.tabId - b.tabId)
+      const uniqueKeys = [...clusterKeys].sort()
       const fingerprint = `create:${uniqueKeys.join('|')}`
       if (dismissed?.has(fingerprint)) continue
 
-      const anchor = pickAnchorTab(clusterTabs, dwellByKey)
+      let score = 0
+      for (let i = 0; i < sortedClusterTabs.length; i++) {
+        for (let j = i + 1; j < sortedClusterTabs.length; j++) {
+          const idA = sortedClusterTabs[i].tabId
+          const idB = sortedClusterTabs[j].tabId
+          const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`
+          score += edgeScoreByPair.get(key) ?? 0
+        }
+      }
+
+      const anchor = pickAnchorTab(sortedClusterTabs, graph.dwellByKey)
       const suggestedTitle = cleanSuggestedGroupTitle(anchor.title, anchor.host)
-      const score = internalEdges.reduce((sum, edge) => sum + edge.score, 0)
 
       createCandidates.push({
         fingerprint,
         suggestedTitle,
-        tabs: clusterTabs.map(toSuggestedTab),
+        tabs: sortedClusterTabs.map(toSuggestedTab),
         score,
       })
     }

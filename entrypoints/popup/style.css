@@ -9,9 +9,14 @@ body {
   background: #101114;
 }
 
+html[data-browser='firefox'],
+html[data-browser='firefox'] body {
+  width: 30rem;
+}
+
 /* Keep the popup's initial measuring viewport from collapsing its requested width. */
 @media (min-width: 100px) and (max-width: 479px) {
-  body {
+  html:not([data-browser='firefox']) body {
     width: 100vw;
   }
 }

@@ -14,7 +14,9 @@
 
 - Popup 升级为上下文切换器与全局搜索：基于当前标签与前台活动识别跨站点“相关上下文”并支持一键移除，支持 Alt/Option + 3 查看与切换“最近切换（MRU）”，搜索框即时检索全部已打开标签与常用网站并防抖补充书签和历史（严格保留普通／无痕数据隔离）。
 
-- 新增智能标签页归组建议（L3）：基于当前窗口未分组标签与本地前台活动，识别可新建或归入已有原生标签组的页面组合；工具栏图标提供柔和圆点提醒，新标签页与 Popup 均在无建议时保持零占位静默，并在有建议时支持编辑组名、选色、勾选标签、按指纹忽略以及操作后一键撤销。
+- 改进智能标签页归组建议（L3）：基于当前窗口未分组标签与本地前台活动，识别可新建或归入已有原生标签组的页面组合；通过静态与动态 Hub 隔离、严格双向／乒乓行为判定及高密度核心生长抑制无关页面串组，并用通用站点无关规则清洗组名、剥离未读计数与冗余面包屑。工具栏图标提供柔和圆点提醒，新标签页与 Popup 均在无建议时保持零占位静默，并在有建议时支持编辑组名、选色、勾选标签、按指纹忽略以及操作后一键撤销。
+
+- 修复 Firefox 工具栏 Popup 初始测量窗口宽度过窄的问题：在渲染前同步标记 Firefox 环境并固定默认 `30rem` 宽度，仅在非 Firefox 窄视口下回退为 `100vw`。
 
 ### English
 
@@ -28,7 +30,9 @@
 
 - Upgrade the Popup into a context switcher and unified global search: surface cross-site Related Context based on tab relationships and foreground activity with one-click dismissal, add Alt/Option + 3 for Recent Switches (MRU), and search across all open tabs, saved links, bookmarks, and history while preserving normal/incognito isolation.
 
-- Add Smart Tab Group Suggestions (L3): suggest new native tab groups or additions to existing groups from related ungrouped tabs in the current normal window based on local foreground activity. Keep zero-footprint silence when no suggestions exist, show a soft toolbar dot when available, and support editing group titles/colors, unchecking tabs, persistent fingerprint dismissal, and one-click undo from both the New Tab review dialog and the Popup grouping view (`Alt/Option + 4`).
+- Add and refine Smart Tab Group Suggestions (L3): suggest new native tab groups or additions to existing groups from related ungrouped tabs in the current normal window based on local foreground activity. Prevent unrelated hairball clusters via static/dynamic hub isolation, strict bidirectional/ping-pong behavioral edges, and dense core cluster growth, and replace hardcoded site suffixes with a generic title cleaner that strips unread counts and redundant breadcrumbs. Keep zero-footprint silence when no suggestions exist, show a soft toolbar dot when available, and support editing group titles/colors, unchecking tabs, persistent fingerprint dismissal, and one-click undo from both the New Tab review dialog and the Popup grouping view (`Alt/Option + 4`).
+
+- Fix Firefox toolbar Popup width collapsing during initial viewport measurement by tagging the Firefox document before mount and keeping its width at `30rem`, scoping the `100vw` narrow-viewport rule to non-Firefox browsers.
 
 ## 1.5.1
 
