@@ -28,11 +28,13 @@ test('quick link menu recommends two frequent recent pages from its domain', asy
   await page.reload()
   await expect(page.getByTestId('quick-link-card')).toHaveCount(1)
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const [relatedTab] = await chrome.tabs.query({ url: '*://code.example.com/open' })
-        return relatedTab?.url
-      }),
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const [relatedTab] = await chrome.tabs.query({ url: '*://code.example.com/open' })
+          return relatedTab?.url
+        }),
+      { timeout: 10_000 },
     )
     .toBe('https://code.example.com/open')
 
