@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
+import type { ApplyTabGroupResult } from '@/hooks/useTabGroupSuggestions'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/shared'
 import { TabGroupSuggestionCard } from '@/components/shared/custom/tab-group-suggestion-card'
 import { t } from '@/utils/i18n'
 import type { TabGroupColor, TabGroupSuggestion } from '@/utils/page-activity/tab-groups'
+import { notifyTabGroupApplied } from './toast'
 
 export type TabGroupSuggestionsDialogProps = {
   open: boolean
@@ -14,7 +16,7 @@ export type TabGroupSuggestionsDialogProps = {
     suggestion: TabGroupSuggestion,
     selectedTabIds: number[],
     overrides?: { title?: string; color?: TabGroupColor },
-  ) => Promise<{ groupId: number; groupedTabIds: number[] }>
+  ) => Promise<ApplyTabGroupResult>
   onUndoGrouping: (tabIds: number[]) => Promise<void>
   onDismissSuggestion: (fingerprint: string) => Promise<void>
   onDismissAll: () => Promise<void>
@@ -41,30 +43,8 @@ export function TabGroupSuggestionsDialog({
   ) => {
     setBusyKey(suggestion.id)
     try {
-      const { groupedTabIds } = await onApplySuggestion(suggestion, selectedTabIds, overrides)
-      const label =
-        suggestion.kind === 'create'
-          ? overrides?.title?.trim() || suggestion.suggestedTitle
-          : suggestion.targetGroup.title || t('tabGroupUntitled')
-      const message =
-        suggestion.kind === 'create'
-          ? t('tabGroupCreatedToast', [label, String(groupedTabIds.length)])
-          : t('tabGroupJoinedToast', [label, String(groupedTabIds.length)])
-
-      toast.success(message, {
-        action: {
-          label: t('undoAction'),
-          onClick: () => {
-            void onUndoGrouping(groupedTabIds)
-              .then(() => {
-                toast.success(t('tabGroupUndoneToast'))
-              })
-              .catch(() => {
-                toast.error(t('tabGroupUndoFailed'))
-              })
-          },
-        },
-      })
+      const result = await onApplySuggestion(suggestion, selectedTabIds, overrides)
+      notifyTabGroupApplied(suggestion, result, onUndoGrouping, overrides)
     } catch {
       toast.error(t('tabGroupApplyFailed'))
     } finally {

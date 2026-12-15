@@ -1675,5 +1675,47 @@
   },
   "popupHelpGroupSuggestions": {
     "message": "查看智能归组建议"
+  },
+  "tabGroupTabLabel": {
+    "message": "可归组"
+  },
+  "tabGroupReturnJoinTitle": {
+    "message": "加入「$1」"
+  },
+  "tabGroupReturnApplyAction": {
+    "message": "归组 ($1)"
+  },
+  "tabGroupReturnJoinAction": {
+    "message": "加入 ($1)"
+  },
+  "tabGroupReturnEditHint": {
+    "message": "在弹窗中修改名称、颜色或查看完整列表"
+  },
+  "tabGroupExcludeTabAction": {
+    "message": "从本组剔除 $1"
+  },
+  "tabGroupRemovedCountHint": {
+    "message": "已剔除 $1 个噪音标签，确认归组后模型将记住偏好"
+  },
+  "tabGroupRestoreExcluded": {
+    "message": "恢复"
+  },
+  "tabGroupReturnViewAll": {
+    "message": "查看全部 $1 组建议"
+  },
+  "tabGroupReturnEditInDialog": {
+    "message": "在弹窗中改名或调整颜色"
+  },
+  "tabGroupHostShieldToast": {
+    "message": "后续将减少把 $1 混入此类推荐"
+  },
+  "resetTabGroupLearner": {
+    "message": "重置智能归组偏好"
+  },
+  "resetTabGroupLearnerDescription": {
+    "message": "清除本地自学习记录（当前已学 $1 组跨站搭配、$2 个拒选页面），回到默认规则。"
+  },
+  "exportActivityEventsDescription": {
+    "message": "导出当前配置文件本地保留的页面活动日志与归组自学习状态，用于离线分析与排查（仅包含本地记录，无痕会话记录不会混入）。"
   }
 }

@@ -1,5 +1,12 @@
 import { useStorage } from '@/utils'
-import { settingStorage, updateSettings, returnPagePreferencesStorage } from '@/utils/storage'
+import {
+  settingStorage,
+  updateSettings,
+  returnPagePreferencesStorage,
+  tabGroupLearnerStorage,
+  resetTabGroupLearner,
+} from '@/utils/storage'
+import { getLearnerSummary } from '@/utils/page-activity/tab-group-learner'
 import { Stack, Text, Switch, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/shared'
 import { Bookmark, Folder, History, NotebookTabs, Sparkles } from 'lucide-react'
 import { Button } from '@/components/shared'
@@ -14,6 +21,8 @@ let cachedBookmarkFolders: chrome.bookmarks.BookmarkTreeNode[] | null = null
 
 export const HomepageSettings: FC = () => {
   const settings = useStorage(settingStorage)
+  const learnerState = useStorage(tabGroupLearnerStorage)
+  const learnerSummary = getLearnerSummary(learnerState)
   const [bookmarkFolders, setBookmarkFolders] = useState<chrome.bookmarks.BookmarkTreeNode[]>([])
 
   useEffect(() => {
@@ -77,6 +86,23 @@ export const HomepageSettings: FC = () => {
             checked={(settings.showRecentPages ?? true) && (settings.showTabGroupSuggestions ?? true)}
             onCheckedChange={value => updateSettings({ showTabGroupSuggestions: value })}
           />
+        }
+      />
+      <SettingItem
+        IconClass={Sparkles}
+        title={t('resetTabGroupLearner')}
+        description={t('resetTabGroupLearnerDescription', [
+          String(learnerSummary.hostPairCount),
+          String(learnerSummary.rejectedUrlCount),
+        ])}
+        control={
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="reset-tab-group-learner"
+            onClick={() => void resetTabGroupLearner()}>
+            {t('resetAction')}
+          </Button>
         }
       />
       <SettingItem

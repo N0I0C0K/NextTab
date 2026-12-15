@@ -3,6 +3,7 @@ import { Button, Stack, Text, toast } from '@/components/shared'
 import { Download, Upload, RotateCcw } from 'lucide-react'
 import React, { type FC } from 'react'
 import { t } from '@/utils/i18n'
+import { EventExportButton } from '../return-pages/event-export-button'
 import { SettingItem } from './SettingItem'
 
 export const DataSettings: FC = () => {
@@ -93,6 +94,12 @@ export const DataSettings: FC = () => {
             {t('restart')}
           </Button>
         }
+      />
+      <SettingItem
+        IconClass={Download}
+        title={t('returnExportEvents')}
+        description={t('exportActivityEventsDescription')}
+        control={<EventExportButton variant="outline" testId="settings-export-events" />}
       />
     </Stack>
   )

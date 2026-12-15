@@ -1675,5 +1675,47 @@
   },
   "popupHelpGroupSuggestions": {
     "message": "Tabgruppen-Vorschläge anzeigen"
+  },
+  "tabGroupTabLabel": {
+    "message": "Gruppen"
+  },
+  "tabGroupReturnJoinTitle": {
+    "message": "Zu „$1“ hinzufügen"
+  },
+  "tabGroupReturnApplyAction": {
+    "message": "Gruppieren ($1)"
+  },
+  "tabGroupReturnJoinAction": {
+    "message": "Hinzufügen ($1)"
+  },
+  "tabGroupReturnEditHint": {
+    "message": "Namen, Farbe oder alle Vorschläge im Dialog bearbeiten"
+  },
+  "tabGroupExcludeTabAction": {
+    "message": "$1 aus dieser Gruppe ausschließen"
+  },
+  "tabGroupRemovedCountHint": {
+    "message": "$1 ausgeschlossen; Präferenzen werden nach Übernahme aktualisiert"
+  },
+  "tabGroupRestoreExcluded": {
+    "message": "Wiederherstellen"
+  },
+  "tabGroupReturnViewAll": {
+    "message": "Alle $1 Gruppenvorschläge ansehen"
+  },
+  "tabGroupReturnEditInDialog": {
+    "message": "Namen oder Farbe im Dialog bearbeiten"
+  },
+  "tabGroupHostShieldToast": {
+    "message": "Zukünftige Vorschläge reduzieren Einträge von $1"
+  },
+  "resetTabGroupLearner": {
+    "message": "Intelligente Gruppen-Präferenzen zurücksetzen"
+  },
+  "resetTabGroupLearnerDescription": {
+    "message": "Lokales Lernprofil löschen ($1 Website-Paare, $2 ausgeschlossene Seiten) und Standard wiederherstellen."
+  },
+  "exportActivityEventsDescription": {
+    "message": "Lokale Aktivitätsprotokolle und Lernstatus der intelligenten Tabgruppierung zur Offline-Analyse exportieren."
   }
 }

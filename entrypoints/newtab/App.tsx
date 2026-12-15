@@ -4,12 +4,12 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { CommandModule, SettingPanel, ScrollLinkCardPage, OnboardingDialog, AddButton } from './components'
 import type { CommandModuleRef } from './components/command'
 import { useStorage } from '@/utils'
-import { contextPreferencesStorage, settingStorage } from '@/utils/storage'
+import { contextPreferencesStorage, settingStorage, tabGroupLearnerStorage } from '@/utils/storage'
 import { t } from '@/utils/i18n'
 import { useTabGroupSuggestions } from '@/hooks/useTabGroupSuggestions'
 import { QuickLinkSortMenu } from './components/link-card/quick-link-sort-menu'
 import { ReturnPagesSection } from './components/return-pages'
-import { TabGroupSuggestionBanner, TabGroupSuggestionsDialog } from './components/tab-group-suggestions'
+import { TabGroupSuggestionsDialog } from './components/tab-group-suggestions'
 import { useProfileTabsState } from './hooks/useOpenTabs'
 import { useNewTabActivityContext } from './hooks/useActivitySnapshot'
 
@@ -53,6 +53,7 @@ function TimeDisplay() {
 export default function NewTab() {
   const settings = useStorage(settingStorage)
   const contextPreferences = useStorage(contextPreferencesStorage)
+  const learnerState = useStorage(tabGroupLearnerStorage)
   const commandRef = useRef<CommandModuleRef>(null)
   const [groupDialogOpen, setGroupDialogOpen] = useState(false)
   const showRecentPages = settings.showRecentPages ?? true
@@ -74,6 +75,7 @@ export default function NewTab() {
     tabs,
     snapshot,
     preferences: contextPreferences,
+    learnerState,
     onRefreshTabs: refreshTabs,
   })
 
@@ -98,16 +100,16 @@ export default function NewTab() {
         <section className="nt-search-section" aria-label={t('searchCommandPlaceholder')}>
           <CommandModule ref={commandRef} className="nt-command" />
         </section>
-        {groupSuggestions.length > 0 && (
-          <TabGroupSuggestionBanner
-            suggestions={groupSuggestions}
-            onReview={() => setGroupDialogOpen(true)}
-            onDismissAll={dismissAll}
-          />
-        )}
         {showRecentPages && (
           <Suspense fallback={null}>
-            <ReturnPagesSection tabs={tabs} hasBannerAbove={groupSuggestions.length > 0} />
+            <ReturnPagesSection
+              tabs={tabs}
+              groupSuggestions={groupSuggestions}
+              onApplyGroupSuggestion={applySuggestion}
+              onUndoGroupSuggestion={undoGrouping}
+              onDismissGroupSuggestion={dismissSuggestion}
+              onOpenGroupDialog={() => setGroupDialogOpen(true)}
+            />
           </Suspense>
         )}
         <section className="nt-links-section" aria-labelledby="nt-links-title">

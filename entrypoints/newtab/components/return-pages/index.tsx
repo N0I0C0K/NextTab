@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Info, Search } from 'lucide-react'
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
+import type { ApplyTabGroupResult } from '@/hooks/useTabGroupSuggestions'
+import type { TabGroupColor, TabGroupSuggestion } from '@/utils/page-activity/tab-groups'
 import {
   Dialog,
   DialogContent,
@@ -27,6 +29,7 @@ import {
 import { PageRow } from './page-row'
 import { PageList } from './page-list'
 import { EventExportButton } from './event-export-button'
+import { ReturnGroupSuggestionsTab } from './group-suggestions-tab'
 
 type LoadingLayout = { rowHeights: number[]; panelHeight: number; footerHeight: number }
 
@@ -38,13 +41,26 @@ const sourceMessages = {
 
 export function ReturnPagesSection({
   tabs,
-  hasBannerAbove = false,
+  groupSuggestions = [],
+  onApplyGroupSuggestion,
+  onUndoGroupSuggestion,
+  onDismissGroupSuggestion,
+  onOpenGroupDialog,
 }: {
   tabs: chrome.tabs.Tab[]
-  hasBannerAbove?: boolean
+  groupSuggestions?: TabGroupSuggestion[]
+  onApplyGroupSuggestion?: (
+    suggestion: TabGroupSuggestion,
+    selectedTabIds: number[],
+    overrides?: { title?: string; color?: TabGroupColor },
+  ) => Promise<ApplyTabGroupResult>
+  onUndoGroupSuggestion?: (tabIds: number[]) => Promise<void>
+  onDismissGroupSuggestion?: (fingerprint: string) => Promise<void>
+  onOpenGroupDialog?: () => void
 }) {
   const savedSource = useStorage(returnPageSourceStorage)
   const [source, setSource] = useState<ReturnPageSource>(savedSource)
+  const [viewingGroups, setViewingGroups] = useState(false)
   const { pages: snapshot, loading, refreshing, error } = useReturnPages(source)
   const preferences = useStorage(returnPagePreferencesStorage)
   const pages = useMemo(() => filterReturnPages(snapshot, preferences, source), [snapshot, preferences, source])
@@ -55,16 +71,28 @@ export function ReturnPagesSection({
   const [loadingLayout, setLoadingLayout] = useState<LoadingLayout | null>(null)
   const sectionRef = useRef<HTMLElement>(null)
   const candidates = pages.slice(0, 4)
+  const hasGroupSuggestions =
+    groupSuggestions.length > 0 &&
+    Boolean(onApplyGroupSuggestion && onUndoGroupSuggestion && onDismissGroupSuggestion && onOpenGroupDialog)
+  const activeTab = hasGroupSuggestions && viewingGroups ? 'groups' : source
 
   useEffect(() => {
-    if (!loading && !refreshing && !error) logReturnPageDisplay(source, snapshot, preferences, visibleCount)
-  }, [source, snapshot, preferences, visibleCount, loading, refreshing, error])
+    if (!hasGroupSuggestions && viewingGroups) {
+      setViewingGroups(false)
+    }
+  }, [hasGroupSuggestions, viewingGroups])
+
+  useEffect(() => {
+    if (activeTab !== 'groups' && !loading && !refreshing && !error) {
+      logReturnPageDisplay(source, snapshot, preferences, visibleCount)
+    }
+  }, [activeTab, source, snapshot, preferences, visibleCount, loading, refreshing, error])
 
   useLayoutEffect(() => {
     const section = sectionRef.current
     // A source switch keeps the last visible layout until the replacement is ready.
     // Initial loading still uses the normal viewport fitting below.
-    if (!section || (loading && loadingLayout)) return
+    if (!section || activeTab === 'groups' || (loading && loadingLayout)) return
     let frame = 0
     const fit = () => {
       const rows = [...section.querySelectorAll<HTMLElement>('[data-home-return-row]')]
@@ -123,7 +151,7 @@ export function ReturnPagesSection({
       window.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('resize', schedule)
     }
-  }, [pages, source, loading, loadingLayout, hasBannerAbove])
+  }, [pages, source, activeTab, loading, loadingLayout])
 
   const status = error ? t('returnHistoryError') : t(sourceMessages[source].empty)
   const skeletonHeights = loadingLayout?.rowHeights ?? Array<number | undefined>(4).fill(undefined)
@@ -137,20 +165,28 @@ export function ReturnPagesSection({
       aria-labelledby="nt-return-title"
       data-testid="return-pages-section">
       <Tabs
-        value={source}
+        value={activeTab}
         onValueChange={value => {
-          if (value === source) return
-          const panel = sectionRef.current?.querySelector<HTMLElement>('.nt-return-pages')
-          const footer = sectionRef.current?.querySelector<HTMLElement>('[data-return-footer]')
-          if (panel) {
-            const rowHeights = [
-              ...panel.querySelectorAll<HTMLElement>('[data-home-return-row][data-visible="true"]'),
-            ].map(row => row.getBoundingClientRect().height)
-            setLoadingLayout({
-              rowHeights: rowHeights.length ? rowHeights : [panel.getBoundingClientRect().height - 10],
-              panelHeight: panel.getBoundingClientRect().height,
-              footerHeight: footer?.getBoundingClientRect().height ?? 0,
-            })
+          if (value === 'groups') {
+            setViewingGroups(true)
+            setLoadingLayout(null)
+            return
+          }
+          setViewingGroups(false)
+          if (value === source && activeTab === source) return
+          if (activeTab !== 'groups') {
+            const panel = sectionRef.current?.querySelector<HTMLElement>('.nt-return-pages')
+            const footer = sectionRef.current?.querySelector<HTMLElement>('[data-return-footer]')
+            if (panel) {
+              const rowHeights = [
+                ...panel.querySelectorAll<HTMLElement>('[data-home-return-row][data-visible="true"]'),
+              ].map(row => row.getBoundingClientRect().height)
+              setLoadingLayout({
+                rowHeights: rowHeights.length ? rowHeights : [panel.getBoundingClientRect().height - 10],
+                panelHeight: panel.getBoundingClientRect().height,
+                footerHeight: footer?.getBoundingClientRect().height ?? 0,
+              })
+            }
           }
           setSource(value as ReturnPageSource)
           void returnPageSourceStorage.setValue(value as ReturnPageSource)
@@ -170,136 +206,155 @@ export function ReturnPagesSection({
                   <TooltipContent>{t(sourceMessages[value].rules)}</TooltipContent>
                 </Tooltip>
               ))}
+              {hasGroupSuggestions && (
+                <TabsTrigger value="groups" data-testid="return-groups-tab" className="nt-return-groups-trigger">
+                  <span className="nt-return-groups-dot" aria-hidden="true" />
+                  <span>{t('tabGroupTabLabel')}</span>
+                  <span className="nt-return-groups-count">{groupSuggestions.length}</span>
+                </TabsTrigger>
+              )}
             </TabsList>
           </div>
         </div>
-        <TabsContent value={source} className="nt-return-content">
-          <div
-            className="nt-return-pages"
-            aria-busy={loading || refreshing}
-            style={loading && loadingLayout ? { height: loadingLayout.panelHeight } : undefined}>
-            {loading ? (
-              <>
-                <span className="sr-only" role="status">
-                  {t('loading')}
-                </span>
-                {skeletonHeights.map((height, index) => (
-                  <div
-                    key={index}
-                    data-home-return-row
-                    data-visible={loadingLayout || index < visibleCount ? 'true' : 'false'}
-                    className="nt-return-measured-row nt-return-skeleton-row"
-                    style={{ height }}
-                    aria-hidden="true">
-                    <span className="nt-return-skeleton nt-link-icon" />
-                    <span className="nt-return-copy">
-                      <span className="nt-return-skeleton nt-return-skeleton-title" />
-                      <span className="nt-return-skeleton nt-return-skeleton-meta" />
-                    </span>
-                  </div>
-                ))}
-              </>
-            ) : candidates.length ? (
-              candidates.map((page, index) => (
-                <div
-                  key={page.id}
-                  data-home-return-row
-                  data-visible={index < visibleCount ? 'true' : 'false'}
-                  className="nt-return-measured-row"
-                  aria-hidden={index >= visibleCount || undefined}>
-                  <PageRow
-                    page={page}
-                    tabs={tabs}
-                    matchingTabs={tabsByPage.get(source === 'history' ? page.url : normalizePageUrl(page.url)!) ?? []}
-                    frequent={source === 'frequent'}
-                    exactUrl={source === 'history'}
-                    feedback={source !== 'history'}
-                  />
-                </div>
-              ))
-            ) : (
-              <p className="nt-return-empty" role="status">
-                {status}
-              </p>
-            )}
-          </div>
-          {error && pages.length > 0 && (
-            <p className="nt-return-refresh-error" role="status">
-              {t('returnRefreshFailed')}
-            </p>
-          )}
-          {loading && (!loadingLayout || loadingLayout.footerHeight > 0) && (
+        {activeTab === 'groups' && hasGroupSuggestions ? (
+          <TabsContent value="groups" className="nt-return-content">
+            <ReturnGroupSuggestionsTab
+              suggestions={groupSuggestions}
+              onOpenDialog={onOpenGroupDialog!}
+              onApplySuggestion={onApplyGroupSuggestion!}
+              onUndoGrouping={onUndoGroupSuggestion!}
+              onDismissSuggestion={onDismissGroupSuggestion!}
+            />
+          </TabsContent>
+        ) : (
+          <TabsContent value={source} className="nt-return-content">
             <div
-              className="nt-view-all nt-return-skeleton-footer"
-              data-return-footer
-              style={loadingLayout ? { height: loadingLayout.footerHeight } : undefined}
-              aria-hidden="true">
-              <span className="nt-return-skeleton" />
-            </div>
-          )}
-          {!loading && pages.length > 0 && (
-            <Dialog
-              onOpenChange={open => {
-                if (open) setQuery('')
-                setRulesOpen(false)
-              }}>
-              <DialogTrigger
-                render={
-                  <button type="button" className="nt-view-all" data-testid="return-view-all" data-return-footer />
-                }>
-                {t('returnViewAll')} <ArrowRight size={14} aria-hidden="true" />
-              </DialogTrigger>
-              <DialogContent
-                className="nt-return-all-dialog"
-                initialFocus={() => document.querySelector<HTMLInputElement>('.nt-return-all-dialog input')}>
-                <div className="nt-return-dialog-heading">
-                  <DialogTitle>{t(sourceMessages[source].title)}</DialogTitle>
-                  <Tooltip open={rulesOpen} onOpenChange={setRulesOpen}>
-                    <TooltipTrigger
-                      delay={250}
-                      closeOnClick={false}
-                      render={
-                        <button type="button" className="nt-return-info" aria-label={t('returnSelectionRules')} />
-                      }
-                      onClick={() => setRulesOpen(true)}>
-                      <Info size={16} aria-hidden="true" />
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" align="start" className="nt-return-rules">
-                      <p>{t(sourceMessages[source].rules)}</p>
-                      {source !== 'history' && <p>{t('returnCommonRules')}</p>}
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-                <DialogDescription className="sr-only">{t('returnAllDescription')}</DialogDescription>
-                <div className="nt-return-search">
-                  <Search size={16} aria-hidden="true" />
-                  <Input
-                    aria-label={t('searchPlaceholder')}
-                    placeholder={t('searchPlaceholder')}
-                    value={query}
-                    onChange={event => setQuery(event.target.value)}
-                  />
-                </div>
-                <div className="nt-return-all-list">
-                  {allPages.length ? (
-                    <PageList
-                      key={query}
-                      pages={allPages}
+              className="nt-return-pages"
+              aria-busy={loading || refreshing}
+              style={loading && loadingLayout ? { height: loadingLayout.panelHeight } : undefined}>
+              {loading ? (
+                <>
+                  <span className="sr-only" role="status">
+                    {t('loading')}
+                  </span>
+                  {skeletonHeights.map((height, index) => (
+                    <div
+                      key={index}
+                      data-home-return-row
+                      data-visible={loadingLayout || index < visibleCount ? 'true' : 'false'}
+                      className="nt-return-measured-row nt-return-skeleton-row"
+                      style={{ height }}
+                      aria-hidden="true">
+                      <span className="nt-return-skeleton nt-link-icon" />
+                      <span className="nt-return-copy">
+                        <span className="nt-return-skeleton nt-return-skeleton-title" />
+                        <span className="nt-return-skeleton nt-return-skeleton-meta" />
+                      </span>
+                    </div>
+                  ))}
+                </>
+              ) : candidates.length ? (
+                candidates.map((page, index) => (
+                  <div
+                    key={page.id}
+                    data-home-return-row
+                    data-visible={index < visibleCount ? 'true' : 'false'}
+                    className="nt-return-measured-row"
+                    aria-hidden={index >= visibleCount || undefined}>
+                    <PageRow
+                      page={page}
                       tabs={tabs}
+                      matchingTabs={tabsByPage.get(source === 'history' ? page.url : normalizePageUrl(page.url)!) ?? []}
                       frequent={source === 'frequent'}
                       exactUrl={source === 'history'}
                       feedback={source !== 'history'}
                     />
-                  ) : (
-                    <p className="nt-return-empty" role="status">
-                      {t('noHistoryFound')}
-                    </p>
-                  )}
-                </div>
-              </DialogContent>
-            </Dialog>
-          )}
-        </TabsContent>
+                  </div>
+                ))
+              ) : (
+                <p className="nt-return-empty" role="status">
+                  {status}
+                </p>
+              )}
+            </div>
+            {error && pages.length > 0 && (
+              <p className="nt-return-refresh-error" role="status">
+                {t('returnRefreshFailed')}
+              </p>
+            )}
+            {loading && (!loadingLayout || loadingLayout.footerHeight > 0) && (
+              <div
+                className="nt-view-all nt-return-skeleton-footer"
+                data-return-footer
+                style={loadingLayout ? { height: loadingLayout.footerHeight } : undefined}
+                aria-hidden="true">
+                <span className="nt-return-skeleton" />
+              </div>
+            )}
+            {!loading && pages.length > 0 && (
+              <Dialog
+                onOpenChange={open => {
+                  if (open) setQuery('')
+                  setRulesOpen(false)
+                }}>
+                <DialogTrigger
+                  render={
+                    <button type="button" className="nt-view-all" data-testid="return-view-all" data-return-footer />
+                  }>
+                  {t('returnViewAll')} <ArrowRight size={14} aria-hidden="true" />
+                </DialogTrigger>
+                <DialogContent
+                  className="nt-return-all-dialog"
+                  initialFocus={() => document.querySelector<HTMLInputElement>('.nt-return-all-dialog input')}>
+                  <div className="nt-return-dialog-heading">
+                    <DialogTitle>{t(sourceMessages[source].title)}</DialogTitle>
+                    <Tooltip open={rulesOpen} onOpenChange={setRulesOpen}>
+                      <TooltipTrigger
+                        delay={250}
+                        closeOnClick={false}
+                        render={
+                          <button type="button" className="nt-return-info" aria-label={t('returnSelectionRules')} />
+                        }
+                        onClick={() => setRulesOpen(true)}>
+                        <Info size={16} aria-hidden="true" />
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" align="start" className="nt-return-rules">
+                        <p>{t(sourceMessages[source].rules)}</p>
+                        {source !== 'history' && <p>{t('returnCommonRules')}</p>}
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                  <DialogDescription className="sr-only">{t('returnAllDescription')}</DialogDescription>
+                  <div className="nt-return-search">
+                    <Search size={16} aria-hidden="true" />
+                    <Input
+                      aria-label={t('searchPlaceholder')}
+                      placeholder={t('searchPlaceholder')}
+                      value={query}
+                      onChange={event => setQuery(event.target.value)}
+                    />
+                  </div>
+                  <div className="nt-return-all-list">
+                    {allPages.length ? (
+                      <PageList
+                        key={query}
+                        pages={allPages}
+                        tabs={tabs}
+                        frequent={source === 'frequent'}
+                        exactUrl={source === 'history'}
+                        feedback={source !== 'history'}
+                      />
+                    ) : (
+                      <p className="nt-return-empty" role="status">
+                        {t('noHistoryFound')}
+                      </p>
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+          </TabsContent>
+        )}
       </Tabs>
     </section>
   )

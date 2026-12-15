@@ -19,6 +19,7 @@ import {
   undoTabGroupAction,
   type TabGroupInfo,
 } from './tab-groups'
+import { applyGroupAcceptFeedback, createEmptyLearnerState } from './tab-group-learner'
 
 const now = new Date(2026, 10, 28, 12, 0, 0).getTime()
 
@@ -714,5 +715,45 @@ describe('native chrome.tabGroups helpers', () => {
     tabMap.set(1, makeTab(1, 'https://a.example/', { groupId: 99 }))
     await undoTabGroupAction([1, 2, 999])
     expect(ungroupFn).toHaveBeenCalledWith([1])
+  })
+
+  it('integrates L3.5 explicit-only learning: lexical cross-host rescue and personal hub suppression', () => {
+    const emptySnapshot = makeSnapshot([], [], now)
+
+    const tabDoc = makeTab(10, 'https://docs.internal/r1', { title: '非标采购单支持退货 – Custom Wiki', index: 0 })
+    const tabNotes = makeTab(11, 'https://notes.internal/r2', { title: '(3) 非标采购单支持退货 | Notes', index: 1 })
+    expect(buildTabGroupSuggestions(emptySnapshot, [tabDoc, tabNotes], [], { now })).toEqual([])
+
+    const coldLearner = createEmptyLearnerState()
+    const rescued = buildTabGroupSuggestions(emptySnapshot, [tabDoc, tabNotes], [], {
+      now,
+      learnerState: coldLearner,
+    })
+    expect(rescued).toHaveLength(1)
+    expect(rescued[0].tabs.map(t => t.tabId)).toEqual([10, 11])
+
+    const noisyTab = makeTab(12, 'https://noisy.internal/console', { title: '阿里云控制台', index: 2 })
+    const baseKey = { canonicalKey: 'https://docs.internal/r1', host: 'docs.internal' }
+    const noisyKey = { canonicalKey: 'https://noisy.internal/console', host: 'noisy.internal' }
+    let learned = applyGroupAcceptFeedback(coldLearner, [baseKey], [noisyKey], now)
+    learned = applyGroupAcceptFeedback(learned, [baseKey], [noisyKey], now + 1000)
+
+    const withHubSnapshot = makeSnapshot(
+      [
+        { id: 1, url: tabDoc.url!, title: tabDoc.title! },
+        { id: 2, url: noisyTab.url!, title: noisyTab.title! },
+      ],
+      [
+        { pageId: 1, enterAt: now - 12_000, dwellMs: 2_000 },
+        { pageId: 2, enterAt: now - 9_500, dwellMs: 1_500 },
+        { pageId: 1, enterAt: now - 7_500, dwellMs: 2_500 },
+      ],
+      now,
+    )
+    const afterSuppression = buildTabGroupSuggestions(withHubSnapshot, [tabDoc, tabNotes, noisyTab], [], {
+      now,
+      learnerState: learned,
+    })
+    expect(afterSuppression.every(s => !s.tabs.some(t => t.tabId === 12))).toBe(true)
   })
 })
