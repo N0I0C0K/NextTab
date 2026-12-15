@@ -1,4 +1,12 @@
 import { isReturnablePage, normalizePageUrl, type ActivitySnapshot, type ActivitySource } from './model'
+import {
+  computeLexicalAffinity,
+  getHostPairPrior,
+  getHostRejectPenalty,
+  getThresholdScale,
+  isPersonalHub,
+  type TabGroupLearnerState,
+} from './tab-group-learner'
 
 export type TabGroupColor = 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan'
 
@@ -54,6 +62,7 @@ export type TabGroupSuggestion =
 
 export type TabGroupSuggestionOptions = {
   dismissedFingerprints?: ReadonlySet<string>
+  learnerState?: TabGroupLearnerState
   maxSuggestions?: number
   now?: number
 }
@@ -521,6 +530,41 @@ function toSuggestedTab(tab: EligibleTab): SuggestedGroupTab {
   }
 }
 
+type TabMatchTarget = {
+  canonicalKey: string
+  host: string
+  title: string
+  url: string
+}
+
+function getAdjustedPairAffinity(
+  a: TabMatchTarget,
+  b: TabMatchTarget,
+  graph: BehavioralGraph,
+  learner: TabGroupLearnerState | undefined,
+  now: number,
+): { score: number; reason: 'ping-pong' | 'direct-switch' } | null {
+  const base = graph.getAffinity(a.canonicalKey, b.canonicalKey)
+  if (!learner) return base
+
+  const prior = getHostPairPrior(learner, a.host, b.host, now)
+  const hostPen = Math.max(getHostRejectPenalty(learner, a.host), getHostRejectPenalty(learner, b.host))
+  const lex = computeLexicalAffinity(a, b)
+  const effLex = a.host !== b.host || lex.hasSharedId || base !== null ? lex.score : 0
+
+  if (base) {
+    const adjusted = Math.max(0, base.score + effLex * 0.6 + prior * 0.45 - hostPen)
+    return adjusted > 0 ? { score: adjusted, reason: base.reason } : null
+  }
+
+  // Allow strong 0-MB lexical match (optionally backed by positive cross-host prior) to form an edge
+  if ((effLex >= 0.35 && prior >= -0.05) || (effLex >= 0.25 && prior >= 0.08)) {
+    const score = Math.max(0, effLex + prior * 0.5 - hostPen)
+    if (score > 0) return { score, reason: 'direct-switch' }
+  }
+  return null
+}
+
 /**
  * Compute single-window smart tab group suggestions:
  * Step A matches ungrouped non-hub tabs to existing groups (join), and Step B grows dense core
@@ -537,6 +581,8 @@ export function buildTabGroupSuggestions(
 
   const now = options?.now ?? snapshot.now ?? Date.now()
   const dismissed = options?.dismissedFingerprints
+  const learner = options?.learnerState
+  const minBehavioralAffinity = MIN_BEHAVIORAL_AFFINITY * getThresholdScale(learner)
   const windowId = windowTabs.find(t => typeof t.windowId === 'number')?.windowId ?? existingGroups[0]?.windowId
   if (windowId === undefined) return []
 
@@ -562,7 +608,7 @@ export function buildTabGroupSuggestions(
     if (tab.pinned) continue
     const rawUrl = resolveTabUrl(tab)
     const canonicalKey = normalizePageUrl(rawUrl)
-    if (!canonicalKey || isTabHub(tab, graph.allHubKeys)) continue
+    if (!canonicalKey || isTabHub(tab, graph.allHubKeys) || isPersonalHub(learner, canonicalKey)) continue
     const host = extractHost(canonicalKey)
     ungroupedTabs.push({
       tabId: tab.id,
@@ -588,17 +634,26 @@ export function buildTabGroupSuggestions(
       const allCanonicalKeys = new Set<string>()
       const nonHubMembers: chrome.tabs.Tab[] = []
       const nonHubTabIds = new Set<number>()
-      const nonHubCanonicalKeys = new Set<string>()
+      const nonHubTargets: TabMatchTarget[] = []
       for (const member of members) {
-        const key = normalizePageUrl(resolveTabUrl(member))
+        const url = resolveTabUrl(member)
+        const key = normalizePageUrl(url)
         if (key) allCanonicalKeys.add(key)
-        if (!isTabHub(member, graph.allHubKeys)) {
+        if (!isTabHub(member, graph.allHubKeys) && (!key || !isPersonalHub(learner, key))) {
           nonHubMembers.push(member)
           if (typeof member.id === 'number') nonHubTabIds.add(member.id)
-          if (key) nonHubCanonicalKeys.add(key)
+          if (key) {
+            const host = extractHost(key)
+            nonHubTargets.push({
+              canonicalKey: key,
+              host,
+              title: member.title?.trim() || host || url,
+              url,
+            })
+          }
         }
       }
-      return { group, allCanonicalKeys, nonHubMembers, nonHubTabIds, nonHubCanonicalKeys }
+      return { group, allCanonicalKeys, nonHubMembers, nonHubTabIds, nonHubTargets }
     })
 
   const joinMatches = new Map<number, { group: TabGroupInfo; tabs: EligibleTab[]; score: number }>()
@@ -618,14 +673,14 @@ export function buildTabGroupSuggestions(
 
         let bestBehavioral = 0
         let behavioralSum = 0
-        for (const memberKey of candidate.nonHubCanonicalKeys) {
-          const affinity = graph.getAffinity(orphan.canonicalKey, memberKey)
+        for (const memberTarget of candidate.nonHubTargets) {
+          const affinity = getAdjustedPairAffinity(orphan, memberTarget, graph, learner, now)
           if (!affinity) continue
           behavioralSum += affinity.score
           if (affinity.score > bestBehavioral) bestBehavioral = affinity.score
         }
 
-        const qualifies = hasOpenerLink || hasCanonicalLink || bestBehavioral >= MIN_BEHAVIORAL_AFFINITY
+        const qualifies = hasOpenerLink || hasCanonicalLink || bestBehavioral >= minBehavioralAffinity
         if (!qualifies) continue
 
         const totalScore = structuralScore + behavioralSum
@@ -692,8 +747,8 @@ export function buildTabGroupSuggestions(
         if (a.canonicalKey === b.canonicalKey) continue
 
         const hasOpener = a.rawTab.openerTabId === b.tabId || b.rawTab.openerTabId === a.tabId
-        const affinity = graph.getAffinity(a.canonicalKey, b.canonicalKey)
-        if (!hasOpener && !affinity) continue
+        const affinity = getAdjustedPairAffinity(a, b, graph, learner, now)
+        if (!hasOpener && (!affinity || affinity.score < minBehavioralAffinity)) continue
 
         const score = (hasOpener ? 3.0 : 0) + (affinity ? affinity.score : 0)
         const reason: BehavioralEdgeReason = hasOpener ? 'opener' : affinity!.reason
@@ -745,7 +800,7 @@ export function buildTabGroupSuggestions(
             if (candidate.rawTab.openerTabId === member.tabId || member.rawTab.openerTabId === candidate.tabId) {
               openerLinkCount += 1
             }
-            const affinity = graph.getAffinity(candidate.canonicalKey, member.canonicalKey)
+            const affinity = getAdjustedPairAffinity(candidate, member, graph, learner, now)
             if (affinity) {
               strongBehavCount += 1
               behavSum += affinity.score
@@ -755,7 +810,7 @@ export function buildTabGroupSuggestions(
           const requiredNeighbors = Math.ceil(cluster.length * 0.5)
           const avgBehav = behavSum / cluster.length
           const qualifiesByOpener = openerLinkCount > 0
-          const qualifiesByBehavior = strongBehavCount >= requiredNeighbors && avgBehav >= MIN_BEHAVIORAL_AFFINITY
+          const qualifiesByBehavior = strongBehavCount >= requiredNeighbors && avgBehav >= minBehavioralAffinity
           if (!qualifiesByOpener && !qualifiesByBehavior) continue
 
           const candidateScore = openerLinkCount * 3.0 + behavSum

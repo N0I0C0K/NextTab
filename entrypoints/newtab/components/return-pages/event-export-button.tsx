@@ -11,10 +11,17 @@ import {
   type ActivitySnapshot,
 } from '@/utils/page-activity/model'
 import { ACTIVITY_SCORING } from '@/utils/page-activity/scoring'
+import { tabGroupLearnerStorage } from '@/utils/storage'
 import { OPEN_TAB_MULTIPLIER, normalizePageUrl, queryProfileTabs } from '../../services/return-pages'
 
-/** Mounted only in development/test builds; exports the Profile's retained raw records. */
-export function EventExportButton() {
+/** Exports the Profile's retained raw activity records (mounted in dev/test homepage & Settings -> Data). */
+export function EventExportButton({
+  variant = 'ghost',
+  testId = 'return-export-events',
+}: {
+  variant?: 'ghost' | 'outline'
+  testId?: string
+} = {}) {
   const [exporting, setExporting] = useState(false)
   const exportEvents = async () => {
     setExporting(true)
@@ -27,6 +34,9 @@ export function EventExportButton() {
         throw new Error('Activity unavailable')
       // Keep current tab state separate so the multiplier can be reproduced without guessing from events.
       const openTabs = await queryProfileTabs().catch(() => null)
+      const tabGroupLearner = chrome.extension?.inIncognitoContext
+        ? null
+        : await tabGroupLearnerStorage.getValue().catch(() => null)
       const exportedAt = new Date().toISOString()
       const data = {
         format: 'nexttab-page-activity',
@@ -47,6 +57,7 @@ export function EventExportButton() {
               url: tab.url ?? tab.pendingUrl,
               title: tab.title,
             })) ?? null,
+        tabGroupLearner,
         snapshot,
       }
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
@@ -70,11 +81,11 @@ export function EventExportButton() {
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant={variant}
       size="sm"
       disabled={exporting}
       aria-busy={exporting}
-      data-testid="return-export-events"
+      data-testid={testId}
       onClick={() => void exportEvents()}>
       <Download size={14} aria-hidden="true" />
       {t(exporting ? 'returnExportingEvents' : 'returnExportEvents')}

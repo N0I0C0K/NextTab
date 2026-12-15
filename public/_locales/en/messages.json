@@ -1675,5 +1675,47 @@
   },
   "popupHelpGroupSuggestions": {
     "message": "View smart tab group suggestions"
+  },
+  "tabGroupTabLabel": {
+    "message": "Groups"
+  },
+  "tabGroupReturnJoinTitle": {
+    "message": "Add to \"$1\""
+  },
+  "tabGroupReturnApplyAction": {
+    "message": "Group ($1)"
+  },
+  "tabGroupReturnJoinAction": {
+    "message": "Add ($1)"
+  },
+  "tabGroupReturnEditHint": {
+    "message": "Edit name, color, or view all suggestions in dialog"
+  },
+  "tabGroupExcludeTabAction": {
+    "message": "Exclude $1 from this group"
+  },
+  "tabGroupRemovedCountHint": {
+    "message": "$1 excluded; preferences will update once applied"
+  },
+  "tabGroupRestoreExcluded": {
+    "message": "Restore"
+  },
+  "tabGroupReturnViewAll": {
+    "message": "View all $1 group suggestions"
+  },
+  "tabGroupReturnEditInDialog": {
+    "message": "Edit name or color in dialog"
+  },
+  "tabGroupHostShieldToast": {
+    "message": "Future suggestions will reduce including $1"
+  },
+  "resetTabGroupLearner": {
+    "message": "Reset smart group learning"
+  },
+  "resetTabGroupLearnerDescription": {
+    "message": "Clear local self-learning memory ($1 cross-site pairs, $2 excluded pages learned) and restore defaults."
+  },
+  "exportActivityEventsDescription": {
+    "message": "Export local foreground activity logs and smart tab-group learning state for offline analysis."
   }
 }

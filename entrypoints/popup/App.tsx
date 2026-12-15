@@ -9,6 +9,7 @@ import type { TabGroupColor, TabGroupSuggestion } from '@/utils/page-activity/ta
 import { contextPreferencesStorage, dismissRelatedPage } from '@/utils/storage/impl/contextPreferencesStorage'
 import { getDisplayQuickUrls, quickUrlItemsStorage } from '@/utils/storage/impl/quickUrlStorage'
 import { settingStorage } from '@/utils/storage/impl/settingsStorage'
+import { tabGroupLearnerStorage } from '@/utils/storage/impl/tabGroupLearnerStorage'
 import { t } from '@/utils/i18n'
 import { isMacOS } from '@/utils/platform'
 import { AddCurrentPageButton } from './components/AddCurrentPageButton'
@@ -87,6 +88,7 @@ const Popup = () => {
   const quickUrls = useStorage(quickUrlItemsStorage)
   const settings = useStorage(settingStorage)
   const contextPreferences = useStorage(contextPreferencesStorage)
+  const learnerState = useStorage(tabGroupLearnerStorage)
   const site = usePopupSite()
   const { current: currentTab, tabs, history } = site
   const [query, setQuery] = useState('')
@@ -126,6 +128,7 @@ const Popup = () => {
     tabs,
     snapshot: site.snapshot,
     preferences: contextPreferences,
+    learnerState,
     onRefreshTabs: site.refreshTabs,
   })
   const saved = useMemo(

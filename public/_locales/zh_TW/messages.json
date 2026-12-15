@@ -1675,5 +1675,47 @@
   },
   "popupHelpGroupSuggestions": {
     "message": "查看智慧歸組建議"
+  },
+  "tabGroupTabLabel": {
+    "message": "可歸組"
+  },
+  "tabGroupReturnJoinTitle": {
+    "message": "加入「$1」"
+  },
+  "tabGroupReturnApplyAction": {
+    "message": "歸組 ($1)"
+  },
+  "tabGroupReturnJoinAction": {
+    "message": "加入 ($1)"
+  },
+  "tabGroupReturnEditHint": {
+    "message": "在彈窗中修改名稱、顏色或查看完整清單"
+  },
+  "tabGroupExcludeTabAction": {
+    "message": "從本組剔除 $1"
+  },
+  "tabGroupRemovedCountHint": {
+    "message": "已剔除 $1 個噪音分頁，確認歸組後模型將記住偏好"
+  },
+  "tabGroupRestoreExcluded": {
+    "message": "恢復"
+  },
+  "tabGroupReturnViewAll": {
+    "message": "查看全部 $1 組建議"
+  },
+  "tabGroupReturnEditInDialog": {
+    "message": "在彈窗中改名或調整顏色"
+  },
+  "tabGroupHostShieldToast": {
+    "message": "後續將減少把 $1 混入此類推薦"
+  },
+  "resetTabGroupLearner": {
+    "message": "重設智慧歸組偏好"
+  },
+  "resetTabGroupLearnerDescription": {
+    "message": "清除本機自學習紀錄（目前已學 $1 組跨站搭配、$2 個拒選頁面），回到預設規則。"
+  },
+  "exportActivityEventsDescription": {
+    "message": "匯出本機保留的頁面活動日誌與智慧歸組自學習狀態，供離線分析與排查使用。"
   }
 }

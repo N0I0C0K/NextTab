@@ -9,12 +9,18 @@ import {
   type TabGroupInfo,
   type TabGroupSuggestion,
 } from '@/utils/page-activity/tab-groups'
+import type { TabGroupLearnerState } from '@/utils/page-activity/tab-group-learner'
 import {
   dismissGroupSuggestion,
   dismissGroupSuggestions,
   getDismissedGroupSet,
   type ContextPreferences,
 } from '@/utils/storage/impl/contextPreferencesStorage'
+import {
+  recordTabGroupAccept,
+  recordTabGroupDismiss,
+  restoreTabGroupLearnerState,
+} from '@/utils/storage/impl/tabGroupLearnerStorage'
 
 export type UseTabGroupSuggestionsOptions = {
   enabled: boolean
@@ -23,7 +29,14 @@ export type UseTabGroupSuggestionsOptions = {
   tabs: chrome.tabs.Tab[]
   snapshot: ActivitySnapshot | null
   preferences: ContextPreferences
+  learnerState?: TabGroupLearnerState
   onRefreshTabs?: () => void | Promise<void>
+}
+
+export type ApplyTabGroupResult = {
+  groupId: number
+  groupedTabIds: number[]
+  shieldedHost?: string
 }
 
 export type UseTabGroupSuggestionsResult = {
@@ -33,7 +46,7 @@ export type UseTabGroupSuggestionsResult = {
     suggestion: TabGroupSuggestion,
     selectedTabIds: number[],
     overrides?: { title?: string; color?: TabGroupColor },
-  ) => Promise<{ groupId: number; groupedTabIds: number[] }>
+  ) => Promise<ApplyTabGroupResult>
   undoGrouping: (tabIds: number[]) => Promise<void>
   dismissSuggestion: (fingerprint: string) => Promise<void>
   dismissAll: () => Promise<void>
@@ -50,6 +63,7 @@ export function useTabGroupSuggestions({
   tabs,
   snapshot,
   preferences,
+  learnerState,
   onRefreshTabs,
 }: UseTabGroupSuggestionsOptions): UseTabGroupSuggestionsResult {
   const active = enabled && !incognito && windowId !== undefined
@@ -60,6 +74,7 @@ export function useTabGroupSuggestions({
   }>({ groups: [], loaded: false })
   const [refreshTick, setRefreshTick] = useState(0)
   const requestIdRef = useRef(0)
+  const undoSnapshotsRef = useRef(new Map<string, TabGroupLearnerState>())
 
   const windowTabs = useMemo(() => {
     if (!active || windowId === undefined) return []
@@ -119,8 +134,9 @@ export function useTabGroupSuggestions({
     const dismissedFingerprints = getDismissedGroupSet(preferences)
     return buildTabGroupSuggestions(snapshot, windowTabs, existingGroups, {
       dismissedFingerprints,
+      learnerState,
     })
-  }, [active, snapshot, windowId, windowTabs, existingGroups, preferences])
+  }, [active, snapshot, windowId, windowTabs, existingGroups, preferences, learnerState])
 
   const refreshAfterMutation = useCallback(async () => {
     await onRefreshTabs?.()
@@ -132,25 +148,63 @@ export function useTabGroupSuggestions({
       suggestion: TabGroupSuggestion,
       selectedTabIds: number[],
       overrides?: { title?: string; color?: TabGroupColor },
-    ) => {
+    ): Promise<ApplyTabGroupResult> => {
       const result = await applyTabGroupSuggestion(suggestion, selectedTabIds, overrides)
+      let shieldedHost: string | undefined
+
+      if (!incognito) {
+        const selectedSet = new Set(selectedTabIds)
+        const keptTabs = suggestion.tabs
+          .filter(tab => selectedSet.has(tab.tabId))
+          .map(tab => ({ canonicalKey: tab.canonicalKey, host: tab.host }))
+        const removedTabs = suggestion.tabs
+          .filter(tab => !selectedSet.has(tab.tabId))
+          .map(tab => ({ canonicalKey: tab.canonicalKey, host: tab.host }))
+
+        const { previous, next } = await recordTabGroupAccept(keptTabs, removedTabs)
+        const undoKey = result.groupedTabIds.join(',')
+        undoSnapshotsRef.current.set(undoKey, previous)
+        if (undoSnapshotsRef.current.size > 20) {
+          const oldestKey = undoSnapshotsRef.current.keys().next().value
+          if (oldestKey !== undefined) undoSnapshotsRef.current.delete(oldestKey)
+        }
+        shieldedHost = removedTabs.find(
+          tab => (previous.hostRejects[tab.host]?.count ?? 0) < 2 && (next.hostRejects[tab.host]?.count ?? 0) >= 2,
+        )?.host
+      }
+
       await refreshAfterMutation()
-      return result
+      return shieldedHost ? { ...result, shieldedHost } : result
     },
-    [refreshAfterMutation],
+    [incognito, refreshAfterMutation],
   )
 
   const undoGrouping = useCallback(
     async (tabIds: number[]) => {
       await undoTabGroupAction(tabIds)
+      if (!incognito) {
+        const undoKey = tabIds.join(',')
+        const previous = undoSnapshotsRef.current.get(undoKey)
+        if (previous) {
+          undoSnapshotsRef.current.delete(undoKey)
+          await restoreTabGroupLearnerState(previous)
+        }
+      }
       await refreshAfterMutation()
     },
-    [refreshAfterMutation],
+    [incognito, refreshAfterMutation],
   )
 
-  const dismissSuggestion = useCallback(async (fingerprint: string) => {
-    await dismissGroupSuggestion(fingerprint)
-  }, [])
+  const dismissSuggestion = useCallback(
+    async (fingerprint: string) => {
+      const target = suggestions.find(suggestion => suggestion.fingerprint === fingerprint)
+      await dismissGroupSuggestion(fingerprint)
+      if (!incognito && target) {
+        await recordTabGroupDismiss(target.tabs.map(tab => ({ canonicalKey: tab.canonicalKey, host: tab.host })))
+      }
+    },
+    [incognito, suggestions],
+  )
 
   const dismissAll = useCallback(async () => {
     const fingerprints = suggestions.map(suggestion => suggestion.fingerprint)

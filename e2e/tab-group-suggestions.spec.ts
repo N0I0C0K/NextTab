@@ -373,12 +373,40 @@ test('New Tab smart tab group pill & dialog: edit title/color, uncheck tab, appl
   await installMockChromeApis(page)
   await page.reload()
 
-  const banner = page.getByTestId('tab-group-banner')
-  await expect(banner).toBeVisible()
-  await expect(banner).toContainText('发现 2 组可整理标签（共 4 个未分组页面）')
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'newtab-pill-light.png') })
+  const groupsTab = page.getByTestId('return-groups-tab')
+  await expect(groupsTab).toBeVisible()
+  await expect(groupsTab).toContainText('可归组')
+  await expect(groupsTab).toContainText('2')
 
-  await page.getByTestId('tab-group-review-btn').click()
+  await groupsTab.click()
+  const groupsPanel = page.getByTestId('return-groups-panel')
+  await expect(groupsPanel).toBeVisible()
+  await expect(groupsPanel.getByTestId('return-group-card')).toHaveCount(2)
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'newtab-groups-tab-light.png') })
+
+  // Capture narrow and dark states of the inline Return Pages Groups tab
+  await page.setViewportSize({ width: 390, height: 700 })
+  expect(await groupsPanel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'newtab-groups-tab-narrow.png') })
+
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.evaluate(() => chrome.storage.local.set({ 'theme-storage-key': 'dark' }))
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'newtab-groups-tab-dark.png') })
+  await page.evaluate(() => chrome.storage.local.set({ 'theme-storage-key': 'light' }))
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+
+  // Verify inline exclusion (hover-reveal) & restore directly inside the Return Pages tab
+  const inlineCreateCard = groupsPanel.locator('[data-suggestion-kind="create"]')
+  const noisyRow = inlineCreateCard.locator('[data-testid="return-group-member"]', { hasText: '干扰标签示例' })
+  await noisyRow.hover()
+  await noisyRow.getByTestId('return-group-exclude').click()
+  await expect(inlineCreateCard.getByTestId('return-group-apply')).toContainText('归组 (2)')
+  await inlineCreateCard.getByTestId('return-group-restore').click()
+  await expect(inlineCreateCard.getByTestId('return-group-apply')).toContainText('归组 (3)')
+
+  await page.getByTestId('return-groups-open-dialog').click()
   const dialog = page.getByTestId('tab-group-suggestions-dialog')
   await expect(dialog).toBeVisible()
 
@@ -458,25 +486,33 @@ test('New Tab smart tab group pill & dialog: edit title/color, uncheck tab, appl
   await expect(cards).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(banner).toHaveCount(0)
+  await expect(groupsTab).toHaveCount(0)
 
   await page.reload()
-  await expect(page.getByTestId('tab-group-banner')).toHaveCount(0)
+  await expect(page.getByTestId('return-groups-tab')).toHaveCount(0)
 
-  // Verify settings switch toggles showTabGroupSuggestions cleanly
+  // Verify settings switch toggles showTabGroupSuggestions and resetTabGroupLearner works cleanly
   await page.evaluate(() =>
     chrome.storage.local.set({
       'context-preferences-storage': { dismissedRelations: [], dismissedGroupFingerprints: [] },
     }),
   )
-  await expect(page.getByTestId('tab-group-banner')).toBeVisible()
+  await expect(page.getByTestId('return-groups-tab')).toBeVisible()
   await page.getByTestId('settings-trigger').click()
+  const resetLearnerBtn = page.getByTestId('reset-tab-group-learner')
+  await expect(resetLearnerBtn).toBeVisible()
+  await resetLearnerBtn.click()
   const sgSwitch = page.getByTestId('show-tab-group-suggestions')
   await expect(sgSwitch).toHaveAttribute('aria-checked', 'true')
   await sgSwitch.click()
   await expect(sgSwitch).toHaveAttribute('aria-checked', 'false')
+
+  // Verify production-accessible activity log export in Settings -> Data
+  await page.getByTestId('settings-tab-data').click()
+  await expect(page.getByTestId('settings-export-events')).toBeVisible()
+
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('tab-group-banner')).toHaveCount(0)
+  await expect(page.getByTestId('return-groups-tab')).toHaveCount(0)
 })
 
 test('Popup 32px banner & Alt+4 compact grouping view: apply, inline Undo, Esc, and responsive viewports', async ({

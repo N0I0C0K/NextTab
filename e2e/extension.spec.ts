@@ -166,7 +166,7 @@ test('settings navigation and cards stay aligned while long descriptions remain 
   }
 
   const cards = page.getByTestId('homepage-settings').locator('.nt-setting-item')
-  await expect(cards).toHaveCount(6)
+  await expect(cards).toHaveCount(7)
   const heights = await cards.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().height))
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2)
 
@@ -757,11 +757,13 @@ test('quick link context menu shows related bookmarks and open tabs', async ({ p
     await chrome.tabs.create({ url: 'https://related.example.com/open', active: false })
   }, QUICK_LINKS_KEY)
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const [relatedTab] = await chrome.tabs.query({ url: '*://related.example.com/open' })
-        return relatedTab?.url
-      }),
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const [relatedTab] = await chrome.tabs.query({ url: '*://related.example.com/open' })
+          return relatedTab?.url
+        }),
+      { timeout: 10_000 },
     )
     .toBe('https://related.example.com/open')
 
