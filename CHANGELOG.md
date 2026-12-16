@@ -10,21 +10,37 @@
 
 <!-- Working draft: update existing entries as a feature evolves. Before releasing, reconcile the shipping scope, merge duplicates, and edit matching Chinese and English notes, then move them to a dated version section. -->
 
-## 1.6.0 (2026-12-16)
+## 1.6.1 (2026-12-16)
 
 ### 简体中文
 
-- 新增智能标签页归组建议与端内显式反馈自学习：在「回到页面」新增嵌入的「可归组」标签页，零布局跳动即可原地预览建议分组、单行剔除噪音标签、改名选色、一键创建或加入浏览器原生标签组及操作后撤销；结合静态／动态 Hub 隔离、通用标题清洗和轻量端内自学习层（通用词法、14 天衰减跨站先验与多次拒选降权，支持设置页一键重置），并在「设置 → 数据」开放正式版事件日志与学习状态导出。
-- Popup 升级为上下文切换器与统一全局搜索：新增基于当前标签与前台活动的跨站点「相关上下文」与一键移除，支持 Alt/Option + 3 查看「最近切换（MRU）」与 Alt/Option + 4 进入分组建议视图；搜索支持即时检索全部已打开标签、常用网站并防抖补充书签和历史（严格保留普通／无痕数据隔离）。
-- 优化搜索与常用网站列表体验：打开失败时保留查询和选择以便重试，标签页搜索支持标题与网址多词匹配（同名同地址区分窗口与位置），书签与历史支持分页并限定历史最近最多 1,000 条匹配；常用网站菜单在超出预览数时显示「查看全部」，标签页关闭按钮改为悬停或键盘聚焦显示并保持行高与对齐稳定。
-- 修复 Firefox 兼容问题：网站图标优先使用标签页图标及站点来源图标，避免退化为首字母；同步修复 Firefox 下工具栏 Popup 初始宽度过窄的问题。
+- 在「回到页面」新增嵌入的「可归组」标签页：柔和小圆点提示、零布局跳动原地预览独立分组卡片，支持单行剔除噪音标签、改名选色、一键创建或加入浏览器原生标签组及操作后撤销。
+- 提升智能归组精度并接入端内显式反馈自学习层：结合静态／动态 Hub 隔离与通用标题清洗；自学习层仅依据显式操作与拒绝信号在本地微调（通用词法偏好、14 天衰减跨站先验与多次拒选降权），支持在设置页一键重置学习状态。
+- 在「设置 → 数据」开放正式版事件日志与学习状态导出，方便排查推荐与归组效果。
+- 修复 Firefox 工具栏 Popup 初始打开时宽度过窄并缓慢展开的问题。
 
 ### English
 
-- Added Smart Tab Group Suggestions with explicit-feedback client-side learning: surfaced suggestions inside an embedded Return Pages "Groups" tab with a soft blue dot and zero layout shift, supporting inline per-tab exclusion, title/color editing, one-click native tab group creation/joining, and undo rollback; combined static/dynamic hub isolation and generic title cleaning with a local self-learning layer (generic lexical affinity, 14-day decayed cross-host Beta priors, repeated-rejection suppression, and settings reset), plus production event/learner log export under Settings → Data.
-- Upgraded the Popup into a context switcher and unified global search: surfaced cross-site Related Context with one-click dismissal, Alt/Option + 3 for Recent Switches (MRU), and Alt/Option + 4 for tab grouping suggestions; instant search now spans open tabs, saved links, bookmarks, and history while preserving normal/incognito isolation.
+- Embedded a "Groups" tab inside Return Pages: displays a soft blue dot without layout shift, previews per-group cards in place, and supports inline per-tab exclusion, title/color editing, one-click native tab group creation/joining, and undo rollback.
+- Improved Smart Tab Group accuracy and added an explicit-feedback client-side learning layer: combines static/dynamic hub isolation and generic title cleaning with local preference updates (generic lexical affinity, 14-day decayed cross-host priors, repeated-rejection suppression, and one-click reset in Settings).
+- Added production event and learner-state log export under Settings → Data.
+- Fixed Firefox toolbar Popup collapsing too narrow on initial open.
+
+## 1.6.0 (2026-12-02)
+
+### 简体中文
+
+- Popup 升级为上下文切换器与统一全局搜索：新增基于当前标签与前台活动的跨站点「相关上下文」与一键移除，支持 Alt/Option + 3 查看「最近切换（MRU）」；搜索支持即时检索全部已打开标签、常用网站并防抖补充书签和历史（严格保留普通／无痕数据隔离）。
+- 新增智能标签页归组建议（基础版）：根据本地前台活动将当前普通窗口中的相关未归组标签建议新建或加入原生标签组，支持改名选色、剔除标签、忽略建议、一键撤销与 Alt/Option + 4 切换视图。
+- 优化搜索与常用网站列表体验：打开失败时保留查询和选择以便重试，标签页搜索支持标题与网址多词匹配（同名同地址区分窗口与位置），书签与历史支持分页并限定历史最近最多 1,000 条匹配；常用网站菜单在超出预览数时显示「查看全部」，标签页关闭按钮改为悬停或键盘聚焦显示并保持行高与对齐稳定。
+- 修复 Firefox 网站图标在菜单、列表与引导页退化为首字母的问题，优先使用标签页图标与站点来源图标。
+
+### English
+
+- Upgraded the Popup into a context switcher and unified global search: surfaced cross-site Related Context from tab relationships and foreground activity with one-click dismissal, added Alt/Option + 3 for Recent Switches (MRU), and enabled instant search across open tabs, saved links, bookmarks, and history while preserving normal/incognito isolation.
+- Added initial Smart Tab Group Suggestions: suggested creating or joining native tab groups from related ungrouped tabs in the current normal window based on local foreground activity, with title/color editing, tab exclusion, dismissal, one-click undo, and Alt/Option + 4 view switching.
 - Improved search and saved-site list ergonomics: retained query and selection when opening a result fails, added multi-term tab matching with window/position cues for duplicates, paginated bookmark/history previews (capped at 1,000 recent history matches), and stabilized site menu/tab close button layouts across hover and keyboard focus.
-- Fixed Firefox compatibility issues: restored native tab and origin favicons across menus, lists, and onboarding instead of falling back to initials, and fixed Firefox toolbar Popup width collapsing during initial viewport measurement.
+- Fixed Firefox favicons across menus, lists, and onboarding by preferring native tab and origin favicons over initials.
 
 ## 1.5.1
 
