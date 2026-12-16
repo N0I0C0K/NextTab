@@ -103,7 +103,7 @@ Logo 源文件、导出命令和使用规则见 [品牌资源](doc/BRANDING.md)�
 
 ## 推荐日志排查
 
-开发／测试构建中，“回到页面”标题右侧有“导出事件日志”按钮。点击下载 `nexttab-events-<时间>.json`，包含当前 Profile 保留的完整页面映射、原始事件、活动 view、统计时刻、当前打开页面 `openTabs` 和评分参数；记录按既有 10 天／2 MiB 规则保留。`openTabs` 用于复现 1.3 的打开标签系数；旧导出缺少此字段时只能回放使用分。生产构建不显示此入口。
+开发／测试构建中，“回到页面”标题右侧有“导出事件日志”按钮；正式构建也可在「设置 → 数据」最下方使用“导出事件日志”。点击下载 `nexttab-events-<时间>.json`，包含当前 Profile 保留的完整页面映射、原始事件、活动 view、统计时刻、当前打开页面 `openTabs`、智能归组自学习状态 `tabGroupLearner`（无痕模式为 `null`）和评分参数；记录按既有 10 天／2 MiB 规则保留。`openTabs` 用于复现 1.3 的打开标签系数；旧导出缺少此字段时只能回放使用分。
 
 开发／测试构建的 Console 中，`[NextTab:return-pages]` 分为评分和显示两个阶段。评分日志包含最多 5 个候选和最近最多 5 个无可配对记录的页面，检查 `reason`、`rawSegments`、`mergedViews`、`observed`、`lastEvent` 和 `breakdown.days` 的每日贡献及衰减；候选的 `usageScore` 是使用分，`openTabMultiplier` 是本次打开状态的系数（打开 1.3、关闭 1），`score` 是最终排序分。显示阶段只应用用户隐藏页面和排除站点的偏好，不再过滤已保存网站首页。评分公式见 [界面设计要求](doc/DESIGN_REQUIREMENTS.md#推荐评分)。
 
