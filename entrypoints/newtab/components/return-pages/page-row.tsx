@@ -62,6 +62,7 @@ export function PageRow({
   const parsedUrl = new URL(page.url)
   const host = parsedUrl.hostname || parsedUrl.protocol
   const openedTab = tabId === undefined ? undefined : matchingTabs.find(tab => tab.id === tabId)
+  const tabIconUrl = openedTab?.favIconUrl ?? matchingTabs.find(tab => tab.favIconUrl)?.favIconUrl
   const isOpen = tabId === undefined ? matchingTabs.length > 0 : !!openedTab
   const action = t((!onOpen || tabId !== undefined) && isOpen ? 'returnSwitchTab' : 'returnOpenPage')
   const open = async (event: MouseEvent<HTMLButtonElement>) => {
@@ -119,7 +120,7 @@ export function PageRow({
           render={
             <button type="button" className="nt-return-open" onClick={open} aria-label={`${page.title} — ${action}`} />
           }>
-          <QuickLinkIcon url={page.url} title={page.title} className="nt-link-icon" />
+          <QuickLinkIcon url={page.url} title={page.title} iconUrl={tabIconUrl} className="nt-link-icon" />
           <span className="nt-return-copy">
             <span className="nt-return-title">{page.title}</span>
             <span className="nt-return-meta">
