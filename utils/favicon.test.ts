@@ -101,4 +101,75 @@ describe('Firefox favicons', () => {
     expect(await resolveFaviconUrl(page)).toBe('https://site.example/favicon.ico')
     vi.unstubAllGlobals()
   })
+
+  it('matches open tabs by normalized URL when exact query/hash differs', async () => {
+    firefox([{ url: 'https://site.example/deep/page?utm_source=test#top', favIconUrl: icon, incognito: false }])
+    expect(await resolveFaviconUrl(page)).toBe(icon)
+    vi.unstubAllGlobals()
+  })
+
+  it('uses page-level local cache in normal windows when tab is closed, and ignores cache in private windows', async () => {
+    const cacheData = {
+      'firefox-favicon-cache-v1': {
+        pages: { 'https://site.example/deep/page': { icon: 'data:image/png;base64,CACHED', updatedAt: Date.now() } },
+        origins: { 'https://site.example': { icon: 'data:image/png;base64,ORIGIN', updatedAt: Date.now() } },
+      },
+    }
+    const get = vi.fn(async () => cacheData)
+    const set = vi.fn(async () => {})
+
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `moz-extension://test${path}` },
+      extension: { inIncognitoContext: false },
+      tabs: { query: vi.fn().mockResolvedValue([]) },
+      storage: { local: { get, set } },
+    })
+    expect(await resolveFaviconUrl(page)).toBe('data:image/png;base64,CACHED')
+    expect(get).toHaveBeenCalled()
+
+    get.mockClear()
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `moz-extension://test${path}` },
+      extension: { inIncognitoContext: true },
+      tabs: { query: vi.fn().mockResolvedValue([]) },
+      storage: { local: { get, set } },
+    })
+    expect(await resolveFaviconUrl(page)).toBe('https://site.example/favicon.ico')
+    expect(get).not.toHaveBeenCalled()
+    expect(set).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('falls back to same-origin open tab and then origin-level cache only after /favicon.ico fails', async () => {
+    const originIco = 'https://site.example/favicon.ico'
+    const otherPageIcon = 'data:image/png;base64,OTHER'
+    const cachedOriginIcon = 'data:image/png;base64,ORIGIN'
+    const get = vi.fn(async () => ({
+      'firefox-favicon-cache-v1': {
+        pages: {},
+        origins: { 'https://site.example': { icon: cachedOriginIcon, updatedAt: Date.now() } },
+      },
+    }))
+
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `moz-extension://test${path}` },
+      extension: { inIncognitoContext: false },
+      tabs: {
+        query: vi
+          .fn()
+          .mockResolvedValue([{ url: 'https://site.example/other', favIconUrl: otherPageIcon, incognito: false }]),
+      },
+      storage: { local: { get, set: vi.fn(async () => {}) } },
+    })
+
+    // Before /favicon.ico fails, try /favicon.ico first to preserve per-page icons.
+    expect(await resolveFaviconUrl(page)).toBe(originIco)
+    // After /favicon.ico fails, use same-origin open tab icon.
+    expect(await resolveFaviconUrl(page, [originIco])).toBe(otherPageIcon)
+    // After both fail, use origin-level local cache.
+    expect(await resolveFaviconUrl(page, [originIco, otherPageIcon])).toBe(cachedOriginIcon)
+    // After all fail, fall back to null (initials).
+    expect(await resolveFaviconUrl(page, [originIco, otherPageIcon, cachedOriginIcon])).toBeNull()
+    vi.unstubAllGlobals()
+  })
 })

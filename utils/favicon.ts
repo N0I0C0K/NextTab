@@ -1,3 +1,5 @@
+import { isCacheableFaviconUrl, readFirefoxFaviconCache, recordFirefoxFavicon } from './firefox-favicon-cache'
+import { normalizePageUrl } from './page-activity/model'
 import { getDefaultIconUrl, isFirefoxExtension } from './url'
 
 const MISSING_FAVICON_PAGE = 'https://nexttab-missing-favicon.invalid/'
@@ -24,6 +26,15 @@ function getFirefoxTabs(): Promise<chrome.tabs.Tab[]> {
   return pendingTabs
 }
 
+function getTabOrigin(url: string | undefined): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
+
 /** Chrome returns a successful image response even when a site has no favicon. */
 export async function resolveFaviconUrl(
   pageUrl: string,
@@ -32,22 +43,79 @@ export async function resolveFaviconUrl(
   const src = getDefaultIconUrl(pageUrl)
   if (isFirefoxExtension()) {
     if (!src) return null
+    const page = new URL(pageUrl)
+    const exactHref = page.href
+    const origin = page.origin
+    const normalized = normalizePageUrl(pageUrl)
+    const inIncognito = Boolean(chrome.extension?.inIncognitoContext)
+
+    let usableTabs: Array<chrome.tabs.Tab & { favIconUrl: string }> = []
     try {
       const tabs = await getFirefoxTabs()
-      const tabIcon = tabs.find(
-        tab =>
-          tab.url === new URL(pageUrl).href &&
-          Boolean(tab.incognito) === Boolean(chrome.extension?.inIncognitoContext) &&
-          tab.favIconUrl &&
+      usableTabs = tabs.filter(
+        (tab): tab is chrome.tabs.Tab & { favIconUrl: string } =>
+          Boolean(tab.incognito) === inIncognito &&
+          isCacheableFaviconUrl(tab.favIconUrl) &&
           !failedSources.includes(tab.favIconUrl),
-      )?.favIconUrl
-      if (tabIcon) return tabIcon
+      )
     } catch {
-      // A tab lookup failure must not prevent the origin favicon from loading.
+      // A tab lookup failure must not prevent the cached or origin favicon from loading.
     }
-    // Load remote images through <img>, not fetch: image embedding needs neither
+
+    // 1. Exact URL match against currently open tabs.
+    const exactTab = usableTabs.find(tab => tab.url === exactHref)
+    if (exactTab) {
+      if (!inIncognito && exactTab.url) void recordFirefoxFavicon(exactTab.url, exactTab.favIconUrl)
+      return exactTab.favIconUrl
+    }
+
+    // 2. Normalized URL match against currently open tabs.
+    if (normalized) {
+      const normalizedTab = usableTabs.find(tab => normalizePageUrl(tab.url ?? '') === normalized)
+      if (normalizedTab) {
+        if (!inIncognito && normalizedTab.url) {
+          void recordFirefoxFavicon(normalizedTab.url, normalizedTab.favIconUrl)
+        }
+        return normalizedTab.favIconUrl
+      }
+    }
+
+    // 3. Page-level local cache (normal windows only).
+    let cache: Awaited<ReturnType<typeof readFirefoxFaviconCache>> | undefined
+    if (!inIncognito && normalized) {
+      try {
+        cache = await readFirefoxFaviconCache()
+        const cachedPageIcon = cache.pages[normalized]?.icon
+        if (cachedPageIcon && isCacheableFaviconUrl(cachedPageIcon) && !failedSources.includes(cachedPageIcon)) {
+          return cachedPageIcon
+        }
+      } catch {
+        // Cache read failures must not prevent origin fallback.
+      }
+    }
+
+    // 4. Load remote images through <img>, not fetch: image embedding needs neither
     // CORS response headers nor broad host permissions. No third-party proxy.
-    return failedSources.includes(src) ? null : src
+    if (!failedSources.includes(src)) return src
+
+    // 5. Same-origin open tab fallback only after /favicon.ico has failed.
+    const sameOriginTab = usableTabs.find(tab => getTabOrigin(tab.url) === origin)
+    if (sameOriginTab) return sameOriginTab.favIconUrl
+
+    // 6. Origin-level local cache fallback (normal windows only, after /favicon.ico failed).
+    if (!inIncognito) {
+      try {
+        cache ??= await readFirefoxFaviconCache()
+        const cachedOriginIcon = cache.origins[origin]?.icon
+        if (cachedOriginIcon && isCacheableFaviconUrl(cachedOriginIcon) && !failedSources.includes(cachedOriginIcon)) {
+          return cachedOriginIcon
+        }
+      } catch {
+        // Ignore cache read errors and fall back to initials.
+      }
+    }
+
+    return null
   }
   if (failedSources.includes(src)) return null
   let bytes: Uint8Array

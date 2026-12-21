@@ -6,9 +6,13 @@
 
 <!-- 未发布草稿：同一功能持续更新已有条目。发版前核对实际发布范围、合并去重并整理中英文说明，再移入带版本号和日期的章节。 -->
 
+- 修复 Firefox 首页与页面列表网站图标经常退化为首字母的问题：普通窗口现在会在本地有界缓存已访问页面／站点的标签图标（严格隔离无痕窗口），并改进已打开标签图标匹配与 `/favicon.ico` 失败后的同源兜底。
+
 ### English
 
 <!-- Working draft: update existing entries as a feature evolves. Before releasing, reconcile the shipping scope, merge duplicates, and edit matching Chinese and English notes, then move them to a dated version section. -->
+
+- Fixed Firefox homepage and page-list favicons frequently falling back to initials: normal windows now maintain a bounded local cache of visited page/site tab icons (never reading or writing in private windows) and improve open-tab icon matching plus same-origin fallback after `/favicon.ico` fails.
 
 ## 1.6.1 (2026-12-16)
 
